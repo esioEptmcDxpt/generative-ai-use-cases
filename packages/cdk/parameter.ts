@@ -14,6 +14,16 @@ const getContext = (app: cdk.App): StackInput => {
 };
 
 // If you want to define parameters directly
+// Source IP ranges of the company network. Same ranges as worklog and
+// cis.jreast-esio.com. Access from any other address is blocked.
+const COMPANY_CIDRS = [
+  '157.71.0.0/16',
+  '157.72.0.0/16',
+  '157.73.0.0/16',
+  '157.74.0.0/16',
+  '157.75.0.0/16',
+];
+
 const envs: Record<string, Partial<StackInput>> = {
   // If you want to define an anonymous environment, uncomment the following and the content of cdk.json will be ignored.
   // If you want to define an anonymous environment in parameter.ts, uncomment the following and the content of cdk.json will be ignored.
@@ -30,48 +40,34 @@ const envs: Record<string, Partial<StackInput>> = {
     //modelRegion: 'us-west-2',
     modelRegion: 'ap-northeast-1',
     modelIds: [
-      'global.anthropic.claude-sonnet-5-5',
-      // 'global.anthropic.claude-sonnet-5',
-      //'global.anthropic.claude-sonnet-4-6',
-      //'global.anthropic.claude-sonnet-4-5-20250929-v1:0',
+      'global.anthropic.claude-sonnet-5-6',
+      //'global.anthropic.claude-sonnet-5-5',
       'global.anthropic.claude-haiku-5-5',
-      // 'global.anthropic.claude-haiku-4-5-20251001-v1:0',
-      //'global.anthropic.claude-sonnet-4-20250514-v1:0',
-      //'us.amazon.nova-premier-v1:0',
-      //'us.amazon.nova-pro-v1:0',
-      //'us.amazon.nova-lite-v1:0',
-      //'us.amazon.nova-micro-v1:0',
-      //'us.meta.llama3-3-70b-instruct-v1:0',
-      //'us.meta.llama4-maverick-17b-instruct-v1:0',
-      //'us.meta.llama4-scout-17b-instruct-v1:0',
-      //'cohere.command-r-plus-v1:0',
-      //'cohere.command-r-v1:0',
-      //'us.mistral.pixtral-large-2502-v1:0',
-      //'mistral.mistral-large-2407-v1:0',
-      //'mistral.mistral-large-3-675b-instruct',
-      //'openai.gpt-oss-120b-1:0',
-      //'global.openai.gpt-6-luna',
-      //'global.openai.gpt-6-terra',
-      //'global.openai.gpt-6-sol',
-      //'global.openai.gpt-6-astra',
-      //'global.xai.grok-4.7',
-      'global.anthropic.claude-opus-5-5'
-      // 'global.anthropic.claude-opus-5'
+      'global.anthropic.claude-opus-5-6',
+      //'global.anthropic.claude-opus-5-5'
+      //'global.anthropic.claude-fable-5-2'
       //'global.anthropic.claude-fable-5-1'
+      'global.openai.gpt-6-luna',
+      'global.openai.gpt-6.1-terra',
+      'global.openai.gpt-6.2-sol',
+      'global.openai.gpt-6.3-astra',
+      'global.xai.grok-4.7',
+      'global.zai.glm-5.4',
+      'global.moonshotai.kimi-k3.1'
       ],
     imageGenerationModelIds: [
-      'stability.stable-image-ultra-v1:1',
-      'stability.sd3-5-large-v1:0',
-      'stability.stable-image-core-v1:1',
+      { modelId: 'stability.stable-image-ultra-v1:1', region: 'us-west-2' },
+      { modelId: 'stability.sd3-5-large-v1:0', region: 'us-west-2' },
+      { modelId: 'stability.stable-image-core-v1:1', region: 'us-west-2' },
       // 'amazon.titan-image-generator-v2:0',
       // 'amazon.titan-image-generator-v1',
-      {
-        modelId: 'amazon.nova-canvas-v1:0',
-        region: 'ap-northeast-1',
-      },
+      //{
+      //  modelId: 'amazon.nova-canvas-v1:0',
+      //  region: 'ap-northeast-1',
+      //},
     ],
     videoGenerationModelIds: [
-      'luma.ray-v2:0',
+      { modelId: 'luma.ray-v2:0', region: 'us-west-2' },
       //{
       //  modelId: 'amazon.nova-reel-v1:1',
       //  region: 'ap-northeast-1',
@@ -79,7 +75,8 @@ const envs: Record<string, Partial<StackInput>> = {
     ],
     speechToSpeechModelIds: [
       {
-        modelId: 'amazon.nova-sonic-v1:0',
+        //modelId: 'amazon.nova-sonic-v1:0',
+        modelId: 'amazon.nova-2-5-sonic',
         region: 'ap-northeast-1',
       },
     ],
@@ -97,6 +94,7 @@ const envs: Record<string, Partial<StackInput>> = {
     // queryDecompositionEnabled: true,
     embeddingModelId: 'amazon.titan-embed-text-v2:0',
     allowedSignUpEmailDomains: ['jreast.co.jp'],
+    allowedIpV4AddressRanges: COMPANY_CIDRS,
     // Parameters for development environment
     // エージェント設定を追加
     inlineAgents: true,
@@ -158,48 +156,34 @@ const envs: Record<string, Partial<StackInput>> = {
     //modelRegion: 'us-west-2',
     modelRegion: 'ap-northeast-1',
     modelIds: [
-      'global.anthropic.claude-sonnet-5-5',
-      // 'global.anthropic.claude-sonnet-5',
-      //'global.anthropic.claude-sonnet-4-6',
-      //'global.anthropic.claude-sonnet-4-5-20250929-v1:0',
+      'global.anthropic.claude-sonnet-5-6',
+      //'global.anthropic.claude-sonnet-5-5',
       'global.anthropic.claude-haiku-5-5',
-      // 'global.anthropic.claude-haiku-4-5-20251001-v1:0',
-      //'global.anthropic.claude-sonnet-4-20250514-v1:0',
-      //'us.amazon.nova-premier-v1:0',
-      //'us.amazon.nova-pro-v1:0',
-      //'us.amazon.nova-lite-v1:0',
-      //'us.amazon.nova-micro-v1:0',
-      //'us.meta.llama3-3-70b-instruct-v1:0',
-      //'us.meta.llama4-maverick-17b-instruct-v1:0',
-      //'us.meta.llama4-scout-17b-instruct-v1:0',
-      //'cohere.command-r-plus-v1:0',
-      //'cohere.command-r-v1:0',
-      //'us.mistral.pixtral-large-2502-v1:0',
-      //'mistral.mistral-large-2407-v1:0',
-      //'mistral.mistral-large-3-675b-instruct',
-      //'openai.gpt-oss-120b-1:0',
-      //'global.openai.gpt-6-luna',
-      //'global.openai.gpt-6-terra',
-      //'global.openai.gpt-6-sol',
-      //'global.openai.gpt-6-astra',
-      //'global.xai.grok-4.7',
-      'global.anthropic.claude-opus-5-5',
-      // 'global.anthropic.claude-opus-5'
-      'global.anthropic.claude-fable-5-1'
+      'global.anthropic.claude-opus-5-6',
+      //'global.anthropic.claude-opus-5-5'
+      //'global.anthropic.claude-fable-5-2'
+      //'global.anthropic.claude-fable-5-1'
+      'global.openai.gpt-6-luna',
+      'global.openai.gpt-6.1-terra',
+      'global.openai.gpt-6.2-sol',
+      'global.openai.gpt-6.3-astra',
+      'global.xai.grok-4.7',
+      'global.zai.glm-5.4',
+      'global.moonshotai.kimi-k3.1'
       ],
     imageGenerationModelIds: [
-      'stability.stable-image-ultra-v1:1',
-      'stability.sd3-5-large-v1:0',
-      'stability.stable-image-core-v1:1',
+      { modelId: 'stability.stable-image-ultra-v1:1', region: 'us-west-2' },
+      { modelId: 'stability.sd3-5-large-v1:0', region: 'us-west-2' },
+      { modelId: 'stability.stable-image-core-v1:1', region: 'us-west-2' },
       // 'amazon.titan-image-generator-v2:0',
       // 'amazon.titan-image-generator-v1',
-      {
-        modelId: 'amazon.nova-canvas-v1:0',
-        region: 'ap-northeast-1',
-      },
+      //{
+      //  modelId: 'amazon.nova-canvas-v1:0',
+      //  region: 'ap-northeast-1',
+      //},
     ],
     videoGenerationModelIds: [
-      'luma.ray-v2:0',
+      { modelId: 'luma.ray-v2:0', region: 'us-west-2' },
       //{
       //  modelId: 'amazon.nova-reel-v1:1',
       //  region: 'ap-northeast-1',
@@ -207,7 +191,8 @@ const envs: Record<string, Partial<StackInput>> = {
     ],
     speechToSpeechModelIds: [
       {
-        modelId: 'amazon.nova-sonic-v1:0',
+        //modelId: 'amazon.nova-sonic-v1:0',
+        modelId: 'amazon.nova-2-5-sonic',
         region: 'ap-northeast-1',
       },
     ],
@@ -225,6 +210,7 @@ const envs: Record<string, Partial<StackInput>> = {
     // queryDecompositionEnabled: true,
     embeddingModelId: 'amazon.titan-embed-text-v2:0',
     allowedSignUpEmailDomains: ['jreast.co.jp'],
+    allowedIpV4AddressRanges: COMPANY_CIDRS,
     // Parameters for development environment
     // エージェント設定を追加
     inlineAgents: true,

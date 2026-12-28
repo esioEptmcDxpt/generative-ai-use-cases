@@ -338,6 +338,15 @@ export const modelMetadata: Record<string, ModelMetadata> = {
       defaultParams: CLAUDE_OPUS_4_6_DEFAULT_PARAMS,
     }
   ),
+  ...withPrefixes('anthropic.claude-sonnet-5-6', ['global', 'us'], {
+    flags: {
+      ...MODEL_FEATURE.TEXT_DOC_IMAGE_ADAPTIVE_THINKING_ALWAYS_ON_NO_SAMPLING,
+      ...MODEL_FEATURE.CLAUDE_PDF,
+    },
+    displayName: 'Claude Sonnet 5.6',
+    contextWindow: CONTEXT_1M,
+    defaultParams: CLAUDE_SONNET_5_5_DEFAULT_PARAMS,
+  }),
   ...withPrefixes('anthropic.claude-sonnet-5-5', ['global', 'us'], {
     flags: {
       ...MODEL_FEATURE.TEXT_DOC_IMAGE_ADAPTIVE_THINKING_ALWAYS_ON_NO_SAMPLING,
@@ -854,6 +863,11 @@ export const modelMetadata: Record<string, ModelMetadata> = {
     defaultParams: DEFAULT_64K_DEFAULT_PARAMS,
   }),
   // Z.AI
+  ...withPrefixes('zai.glm-5.4', ['global', 'us'], {
+    flags: MODEL_FEATURE.TEXT_DOC_IMAGE_VIDEO,
+    displayName: 'GLM 5.4',
+    defaultParams: DEFAULT_64K_DEFAULT_PARAMS,
+  }),
   'zai.glm-5': {
     flags: MODEL_FEATURE.TEXT_ONLY,
     displayName: 'GLM 5',
@@ -1150,6 +1164,7 @@ export const isSpeechToSpeechVoice = (
 // https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
 export const SUPPORTED_CACHE_FIELDS: Record<string, PromptCacheField[]> = {
   'anthropic.claude-haiku-5-5': ['messages', 'system', 'tools'],
+  'anthropic.claude-sonnet-5-6': ['messages', 'system', 'tools'],
   'anthropic.claude-sonnet-5-5': ['messages', 'system', 'tools'],
   'anthropic.claude-sonnet-5': ['messages', 'system', 'tools'],
   'anthropic.claude-opus-5-6': ['messages', 'system', 'tools'],
