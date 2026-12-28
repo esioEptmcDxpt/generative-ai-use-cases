@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import InputChatContent from '../components/InputChatContent';
 import useChat from '../hooks/useChat';
 import ChatMessage from '../components/ChatMessage';
@@ -16,10 +16,11 @@ import queryString from 'query-string';
 import useFiles from '../hooks/useFiles';
 import { FileLimit } from 'generative-ai-use-cases';
 import { useTranslation } from 'react-i18next';
+import useDropOverlay from '../hooks/useDropOverlay';
 
-// File size limits for Agent Chat (Lambda route: API Gateway → Lambda → Bedrock Agent)
-// - Lambda synchronous payload limit: 6MB
-// - File data is base64-encoded in the request, so max original file size ≈ 6MB / 1.33 ≈ 4.5MB
+// File size limits for Agent Chat (Lambda route: browser → Lambda → Bedrock Agent)
+// - Files are read from S3 by the Lambda function, as in the chat. The limits
+//   below are left as they were for Bedrock Agents
 const fileLimit: FileLimit = {
   accept: {
     doc: [
@@ -74,6 +75,7 @@ const AgentChatPage: React.FC = () => {
   const { t } = useTranslation();
   const { sessionId, content, setContent, setSessionId } = useChatPageState();
   const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const { agentName } = useParams();
 
   const {
@@ -98,7 +100,6 @@ const AgentChatPage: React.FC = () => {
     return getPrompter(modelId);
   }, [modelId]);
 
-  const [isOver, setIsOver] = useState(false);
   const {
     clear: clearFiles,
     uploadedFiles,
@@ -122,22 +123,20 @@ const AgentChatPage: React.FC = () => {
   useEffect(() => {
     if (agentName) {
       setModelId(agentName);
-    } else {
-      const _modelId = !modelId ? availableModels[0] : modelId;
-      if (search !== '') {
-        const params = queryString.parse(search) as AgentPageQueryParams;
-        setContent(params.content ?? '');
-        setModelId(
-          availableModels.includes(params.modelId ?? '')
-            ? params.modelId!
-            : _modelId
-        );
-      } else {
-        setModelId(_modelId);
-      }
+    } else if (search !== '') {
+      const params = queryString.parse(search) as AgentPageQueryParams;
+      setContent(params.content ?? '');
+      const _modelId = availableModels.includes(params.modelId ?? '')
+        ? params.modelId!
+        : availableModels[0];
+      setModelId(_modelId);
+      // Clear query params after consuming to prevent re-application
+      navigate(pathname, { replace: true });
+    } else if (!modelId) {
+      setModelId(availableModels[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setContent, modelId, availableModels, search, agentName]);
+  }, [search, setContent, availableModels, agentName]);
 
   const onSend = useCallback(() => {
     setFollowing(true);
@@ -207,31 +206,13 @@ const AgentChatPage: React.FC = () => {
     return messages;
   }, [messages]);
 
-  const handleDragOver = (event: React.DragEvent) => {
-    // When a file is dragged, display the overlay
-    event.preventDefault();
-    setIsOver(true);
-  };
-
-  const handleDragLeave = (event: React.DragEvent) => {
-    // When a file is dragged, hide the overlay
-    event.preventDefault();
-    setIsOver(false);
-  };
-
-  const handleDrop = (event: React.DragEvent) => {
-    // When a file is dropped, add the file
-    event.preventDefault();
-    setIsOver(false);
-    if (event.dataTransfer.files) {
-      // Reflect the file and upload it
-      uploadFiles(
-        Array.from(event.dataTransfer.files),
-        fileLimit,
-        fileLimit.accept.doc
-      );
-    }
-  };
+  // Drop overlay; see useDropOverlay for why it closes on its own.
+  const onDropFiles = useCallback(
+    (files: File[]) => uploadFiles(files, fileLimit, fileLimit.accept.doc),
+    [uploadFiles]
+  );
+  const { isOver, hideOverlay, handleDragOver, handleDragLeave, handleDrop } =
+    useDropOverlay(onDropFiles);
 
   return (
     <>
@@ -246,6 +227,7 @@ const AgentChatPage: React.FC = () => {
           <div
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
+            onClick={hideOverlay}
             className="fixed bottom-0 left-0 right-0 top-0 z-[999] bg-slate-300 p-10 text-center">
             <div className="flex h-full w-full items-center justify-center outline-dashed">
               <div className="font-bold">{t('agent.drop_files')}</div>
@@ -304,8 +286,9 @@ const AgentChatPage: React.FC = () => {
           <ScrollTopBottom />
         </div>
 
-        <div className="fixed bottom-0 z-0 flex w-full flex-col items-center justify-center lg:pr-64 print:hidden">
+        <div className="pointer-events-none fixed bottom-0 z-0 flex w-full flex-col items-center justify-center lg:pr-[var(--sidebar-w,16rem)] print:hidden [&>*]:pointer-events-auto">
           <InputChatContent
+            voiceInput
             content={content}
             disabled={loading && !writing}
             onChangeContent={setContent}

@@ -89,6 +89,10 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
   test: {
+    // Keep memory bounded when several worktrees run tests at the same time
+    // (the default is the number of CPU cores minus one). Override with
+    // `--maxWorkers`.
+    maxWorkers: 4,
     projects: [
       {
         extends: true,
@@ -105,10 +109,15 @@ export default defineConfig(({ mode }) => ({
           include: [
             'tests/components/**/*.test.{ts,tsx}',
             'tests/hooks/**/*.test.{ts,tsx}',
+            'tests/prompts/**/*.test.{ts,tsx}',
+            'tests/utils/**/*.test.{ts,tsx}',
           ],
           environment: 'jsdom',
           globals: true,
           setupFiles: [],
+          // `novel` (used by the Writer) imports CSS modules through
+          // react-tweet; Node cannot load them unless Vite transforms them.
+          server: { deps: { inline: [/node_modules\/novel\//] } },
         },
       },
     ],

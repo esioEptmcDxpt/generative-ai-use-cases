@@ -1,3 +1,33 @@
+admin:
+  active_users: Người dùng hoạt động
+  clear_filter: Hiện tất cả người dùng
+  cost: Chi phí
+  cost_note: 'Chi phí dùng giá niêm yết của AWS (theo yêu cầu, USD) tại Region gọi từng mô hình. Không tính chiết khấu, Savings Plans và bậc miễn phí; xem chi phí thực tế trong AWS Cost Explorer.'
+  description: 'Lượng token của mọi người dùng theo dữ liệu GenU ghi lại. Để phân tích chi tiết, hãy dùng CloudWatch Logs Insights trên nhật ký gọi mô hình của Bedrock.'
+  download_csv: Tải xuống CSV
+  executions: Số lần thực thi
+  filter_selected: 'Tổng hợp {{users}} người đã chọn'
+  filtered_to_users: 'Đang hiển thị tổng của {{users}} người dùng đã chọn'
+  last_active: Lần dùng gần nhất
+  last_n_days: '{{days}} ngày qua'
+  load_failed: Không tải được dữ liệu sử dụng.
+  model: Mô hình
+  models_heading: Theo mô hình
+  next: Tiếp
+  no_price: Không có giá
+  page_range: '{{from}}–{{to}} trên {{total}}'
+  period: Khoảng thời gian
+  previous: Trước
+  pricing_note: 'Giá niêm yết ngày {{date}}'
+  scope_note: Chỉ tính phần tạo văn bản mà GenU lưu cùng tin nhắn trò chuyện. Không bao gồm tác tử (Bedrock Agents, AgentCore) và tạo ảnh hoặc video.
+  search_users: Tìm người dùng
+  select_page: Chọn tất cả người dùng trên trang này
+  title: Quản trị
+  tokens: 'Token (đầu vào, đầu ra và bộ nhớ đệm)'
+  too_many_selected: 'Chọn tối đa {{max}} người dùng'
+  unpriced_models: 'Mô hình không có giá niêm yết, không tính vào chi phí: {{models}}'
+  user: Người dùng
+  users_heading: Theo người dùng
 agent:
   drop_files: Thả file để tải lên
   title: Chat Agent
@@ -7,6 +37,12 @@ auth:
   title: Generative AI Use Cases on AWS
 chat:
   advanced_options: Tùy chọn nâng cao
+  context_gauge_critical: Cuộc trò chuyện sắp đạt giới hạn.
+  context_gauge_help: Mức cuộc trò chuyện này còn có thể tiếp tục trước khi đạt giới hạn của mô hình. Các tin nhắn trước và tệp đính kèm được gửi lại cùng mỗi tin nhắn.
+  context_gauge_label: 'Còn lại {{percent}}% cuộc trò chuyện'
+  context_gauge_new_chat: Bắt đầu cuộc trò chuyện mới
+  context_gauge_warning: Cuộc trò chuyện đang dài ra.
+  continue_output: Xuất tiếp
   create_link: Tạo liên kết
   create_link_message: Bằng cách tạo liên kết, bạn sẽ công khai lịch sử cuộc trò chuyện cho tất cả người dùng có thể đăng nhập vào ứng dụng này.
   create_system_prompt: Tạo system prompt
@@ -19,12 +55,22 @@ chat:
   hint_cmd_enter: ⌘ + Enter để gửi
   hint_ctrl_enter: Ctrl + Enter để gửi
   history: Lịch sử
+  history_last_30_days: 30 ngày trước
+  history_last_7_days: 7 ngày trước
+  history_pinned: Đã ghim
+  history_today: Hôm nay
+  history_yesterday: Hôm qua
   initialize: Khởi tạo
+  more_actions: Thao tác khác
   open_link: Mở liên kết
+  pin: Ghim
+  pinned: Đã ghim
   prompt_examples: Ví dụ prompt
+  rename: Đổi tên
   save: Lưu
   saved_system_prompts: System prompt đã lưu
   search_by_title: Tìm kiếm theo tiêu đề
+  set_default_system_prompt: Bắt đầu cuộc trò chuyện mới với system prompt này
   settings: Cài đặt
   share: Chia sẻ
   share_conversation: Chia sẻ lịch sử cuộc trò chuyện
@@ -32,6 +78,8 @@ chat:
   show_system_prompt: Hiển thị system prompt
   system_prompt: System prompt
   title: Chat
+  unpin: Bỏ ghim
+  unset_default_system_prompt: Ngừng bắt đầu cuộc trò chuyện mới với system prompt này
   view_prompt_examples: Xem ví dụ prompt
 claude:
   SIO:
@@ -86,6 +134,7 @@ common:
   collapse: Thu gọn
   colon: ':'
   complete: Hoàn thành
+  copy_table: Sao chép bảng
   create: Tạo
   delete: Xóa
   enter_text: Vui lòng nhập
@@ -357,19 +406,39 @@ dialog:
     message: Nếu bạn rời khỏi trang này, nội dung đã nhập sẽ bị mất. Bạn có chắc chắn muốn rời khỏi?
     title: Thay đổi chưa được lưu
 drawer:
-  sub: 🚅ESIO ver.
+  add_to_sidebar: Thêm vào thanh bên
   ai_services: Dịch vụ AI
   builder_mode: Chế độ builder
+  collapse_sidebar: Thu gọn thanh bên
   done: Hoàn thành
+  edit_favorites: Chọn use case hiển thị ở thanh bên
+  expand_sidebar: Mở rộng thanh bên
   generative_ai: (Generative AI)
+  mode_builder: Trình tạo
+  remove_from_sidebar: Xóa khỏi thanh bên
+  resize_sections: Đổi chiều cao các phần (kéo; nhấp đúp để đặt lại)
+  resize_sidebar: Điều chỉnh độ rộng thanh bên
+  sub: 🚅ESIO ver.
   tools: Công cụ
   use_cases: Use case
 error:
   streamingError:
     ACCESS_DENIED: Mô hình được chọn chưa được kích hoạt. Vui lòng kích hoạt mô hình trong bảng điều khiển Amazon Bedrock.
-    PAYLOAD_TOO_LARGE: Tệp đính kèm quá lớn. Vui lòng giảm kích thước tệp hoặc số lượng tệp đính kèm và thử lại.
+    ATTACHMENTS_TOO_LARGE: Tổng dung lượng tệp đính kèm trong cuộc trò chuyện này quá lớn để gửi cùng lúc (tối đa khoảng 22 MB). Các tệp đã đính kèm trước đó cũng được gửi lại mỗi lần và được tính vào tổng. Vui lòng bỏ hoặc thu nhỏ tệp đính kèm mới, hoặc bắt đầu cuộc trò chuyện mới.
+    ATTACHMENT_NOT_FOUND: Không thể đọc tệp đính kèm. Tệp có thể đã bị xóa. Vui lòng bắt đầu cuộc trò chuyện mới và đính kèm lại tệp.
+    CONTEXT_TOO_LONG: Cuộc trò chuyện hoặc tệp đính kèm quá dài để mô hình đọc. Vui lòng giảm nội dung đính kèm (số trang, dòng hoặc trang tính) hoặc bắt đầu cuộc trò chuyện mới.
+    DEPENDENCY_FAILED: Tài nguyên mà tác tử hoặc cơ sở tri thức gọi đến (chẳng hạn như hàm Lambda của nhóm hành động) đã gặp lỗi. Vui lòng kiểm tra cấu hình và nhật ký, sau đó thử lại.
+    DOCUMENT_TOO_LARGE: Tài liệu quá lớn để gửi. Vui lòng chia nhỏ hoặc giảm nội dung tài liệu rồi thử lại.
+    DUPLICATE_FILE_NAME: Cuộc trò chuyện này có nhiều tệp trùng tên (bao gồm cả tệp đã đính kèm trước đó). Vui lòng đổi tên tệp rồi đính kèm lại, hoặc bắt đầu cuộc trò chuyện mới.
+    EMPTY_MESSAGE: Cuộc trò chuyện chứa một tin nhắn trống nên không thể tiếp tục. Vui lòng bắt đầu cuộc trò chuyện mới.
+    IMAGE_DIMENSIONS_TOO_LARGE: Chiều rộng hoặc chiều cao của hình ảnh quá lớn. Mỗi cạnh phải nhỏ hơn hoặc bằng 8000 pixel (3000 pixel khi cuộc trò chuyện có nhiều hình ảnh, kể cả các hình ảnh đã đính kèm trước đó). Vui lòng thu nhỏ hình ảnh rồi đính kèm lại, hoặc bắt đầu cuộc trò chuyện mới.
+    IMAGE_TOO_LARGE: Hình ảnh quá lớn. Mỗi hình ảnh phải nhỏ hơn hoặc bằng 3.75 MB.
+    INVALID_FILE_NAME: Không thể sử dụng tên tệp này. Vui lòng đổi sang tên ngắn chỉ gồm chữ cái và số rồi đính kèm lại.
+    PAYLOAD_TOO_LARGE: Tổng dung lượng tệp đính kèm quá lớn để gửi. Các tệp đã đính kèm trước đó trong cuộc trò chuyện này cũng được gửi lại mỗi lần và được tính vào tổng. Vui lòng bỏ hoặc thu nhỏ tệp đính kèm mới, hoặc bắt đầu cuộc trò chuyện mới.
     THROTTLING: Máy chủ hiện đang có lưu lượng truy cập cao. Vui lòng thử lại sau.
+    TOO_MANY_DOCUMENTS: Có quá nhiều tài liệu được đính kèm. Các tài liệu đã đính kèm trước đó trong cuộc trò chuyện này cũng được tính. Vui lòng giảm số tệp đính kèm hoặc bắt đầu cuộc trò chuyện mới.
     UNKNOWN_ERROR: Đã xảy ra lỗi. Vui lòng thử lại hoặc liên hệ quản trị viên.
+    UNSUPPORTED_FILE_TYPE: Loại tệp này không được hỗ trợ.
 feedback:
   additional_feedback: Nếu bạn có phản hồi khác, vui lòng nhập. (tùy chọn)
   reason_error: Vui lòng chọn lý do.
@@ -382,6 +451,9 @@ feedback:
 files:
   error:
     fileCountExceeded: Số lượng file phải không quá {{maxCount}} file.
+    fileCountExceededExceptPdf: Số lượng tài liệu không phải PDF phải không quá {{maxCount}} file.
+    fileCountExceededInChat: Cuộc trò chuyện này đã có {{previousCount}} tài liệu được đính kèm trước đó, và mỗi cuộc trò chuyện chỉ có tối đa {{maxCount}} tài liệu. Vui lòng giảm số tệp đính kèm hoặc bắt đầu cuộc trò chuyện mới.
+    fileCountExceededInChatExceptPdf: Cuộc trò chuyện này đã có {{previousCount}} tài liệu không phải PDF được đính kèm trước đó, và mỗi cuộc trò chuyện chỉ có tối đa {{maxCount}} tài liệu không phải PDF. Vui lòng giảm số tệp đính kèm hoặc bắt đầu cuộc trò chuyện mới.
     fileSizeExceeded: Kích thước file phải không quá {{maxSize}} MB.
     imageCountExceeded: Số lượng ảnh phải không quá {{maxCount}} ảnh.
     invalidExtension: '{{fileName}} có đuôi file không được phép. Các đuôi file được phép là {{acceptedExtensions}}.'
@@ -601,11 +673,18 @@ language:
   ko: Tiếng Hàn
   th: tiếng Thái
   zh: Tiếng Trung
+maintenance:
+  description: Môi trường này tạm thời không khả dụng. Vui lòng thử lại sau.
+  title: Đang bảo trì
+
 meetingMinutes:
+  auto_detect_candidates: 'Tự động nhận diện từ: {{languages}}'
+  auto_detect_change: Thay đổi trong Cài đặt
   auto_generate: Tự động tạo
   clear_minutes: Xóa biên bản
   custom_prompt: Lời nhắc tùy chỉnh
   custom_prompt_placeholder: Nhập lời nhắc tùy chỉnh để tạo biên bản cuộc họp...
+  edit_in_writer: Chỉnh sửa trong Viết văn
   frequency: Tần suất tạo
   frequency_10min: Mỗi 10 phút
   frequency_1min: Mỗi phút
@@ -675,9 +754,9 @@ navigation:
   promptOptimization: Tối ưu hóa prompt
   ragChat: SIO-AI
   search: ค้นหาเอกสาร🔎
-  sub: 🚅ESIO ver.
   settings: Cài đặt
   speechRecognition: Nhận dạng giọng nói
+  sub: 🚅ESIO ver.
   summary: Tóm tắt
   textGeneration: Tạo văn bản
   translation: Dịch thuật
@@ -717,15 +796,15 @@ rag:
       - embeddingModelId được chỉ định trong cdk.json có được kích hoạt trong 
       Amazon Bedrock ({{region}}) không
     retrieving: Đang lấy tài liệu tham khảo từ Knowledge Base...
+  modelselect: Lựa chọn mô hình AI
+  modelselectcan: Bạn có thể chọn mô hình AI từ hộp chọn
   noDocuments: >-
     Không tìm thấy tài liệu tham khảo. Vui lòng kiểm tra các điều sau:
     - Tài liệu mục tiêu đã được thêm vào nguồn dữ liệu của Amazon Kendra chưa
     - Nguồn dữ liệu của Amazon Kendra đã được đồng bộ chưa
     - Hãy thử thay đổi cách diễn đạt đầu vào
-  notitledoc: Tài liệu không có tiêu đề
   no_settings_found: Không tìm thấy cài đặt.
-  modelselect: Lựa chọn mô hình AI
-  modelselectcan: Bạn có thể chọn mô hình AI từ hộp chọn
+  notitledoc: Tài liệu không có tiêu đề
   page: Trang
   please_refer: Vui lòng tham khảo.
   ragcan: Bạn có thể trò chuyện bằng phương pháp RAG (Retrieval Augmented Generation).
@@ -776,18 +855,24 @@ setting:
     rag_kb_enabled: RAG (Knowledge Base) được bật
     show_tools: Hiển thị công cụ
     show_use_case_builder: Hiển thị Use Case Builder
+    show_voice_input: Hiển thị nút nhập bằng giọng nói
+    transcribe_languages: Ngôn ngữ tự động nhận diện cho nhận dạng giọng nói
+    transcribe_languages_help: 'Các ngôn ngữ dùng làm lựa chọn khi ngôn ngữ nhận dạng giọng nói được đặt là "tự động" (biên bản cuộc họp, nhập bằng giọng nói, chép lời từ tệp). Chọn từ 2 đến 5 ngôn ngữ. Chọn càng nhiều thì câu nói ngắn càng dễ bị nhận nhầm ngôn ngữ.'
     typing_animation: Hiệu ứng đánh máy
     version: Phiên bản
     version_help: Tham chiếu đến version trong package.json của generative-ai-use-cases
-  recent_updates: Cập nhật gần đây
+  release_notes: Ghi chú phát hành
+  release_notes_unavailable: Không có ghi chú phát hành cho phiên bản này.
   signout: Đăng xuất
+  tabs:
+    account: Tài khoản
+    general: Chung
+    system: Hệ thống
+    usage: Sử dụng
   title: Thông tin cài đặt
   update:
-    message: >-
-      Có cập nhật trên GitHub. Nếu muốn sử dụng các tính năng mới nhất, vui lòng pull nhánh main của <0>generative-ai-use-cases</0> 
-      và deploy lại.
-  user: Cài đặt người dùng
-  view_all_updates: Xem tất cả cập nhật
+    message: 'Đã có phiên bản {{version}}. Hãy xem <0>ghi chú phát hành</0> và <1>cách cập nhật</1>.'
+  view_all_release_notes: Xem tất cả ghi chú phát hành
 shared:
   contact_admin: Vui lòng liên hệ với quản trị viên.
   error: Lỗi
@@ -803,26 +888,64 @@ summarize:
   result_placeholder: Văn bản được tóm tắt sẽ được hiển thị ở đây
   text_to_summarize: Văn bản muốn tóm tắt
   title: Tóm tắt
+trace_step:
+  current_time: Xem giờ
+  input: Đầu vào
+  other: 'Dùng {{tool}}'
+  prepare_tools: Chuẩn bị công cụ
+  quoted: '“{{text}}”'
+  read_aws_docs: Đọc tài liệu AWS
+  read_page: Đọc trang
+  run_code: Chạy mã
+  running: Đang chạy
+  search_aws_docs: Tìm tài liệu AWS
+  subagent: Giao cho tác tử con
+  summary: 'Bước: {{count}}'
+  update_plan: Cập nhật kế hoạch
+  web_search: Tìm kiếm trên web
 transcribe:
+  audio_source_lost: Phiên âm đã dừng vì nguồn âm thanh không còn khả dụng
   detailed_parameters: Tham số chi tiết
   direct_input: Nhập trực tiếp
   direct_input_instruction: Vui lòng nhập trực tiếp nội dung nguồn cho biên bản cuộc họp vào vùng "Bản chuyển đổi" bên dưới
   direct_input_placeholder: Vui lòng nhập nội dung nguồn cho biên bản cuộc họp tại đây...
   file_upload: Tải lên tệp
+  job_delete: Xóa
+  job_delete_confirmation: 'Xóa bản phiên âm của {{fileName}}? Kết quả phiên âm cũng bị xóa và không thể khôi phục.'
+  job_delete_error: Xóa thất bại
+  job_deleted: 'Đã xóa {{fileName}}'
+  job_expires: 'Lưu đến {{date}}'
+  job_list: Danh sách tác vụ
+  job_no_jobs: Không có tác vụ phiên âm
+  job_result_error: Không thể tải kết quả phiên âm
+  job_result_expired: Kết quả phiên âm đã bị xóa.
+  job_show_result: Hiển thị kết quả
+  job_status_COMPLETED: Hoàn tất
+  job_status_FAILED: Thất bại
+  job_status_IN_PROGRESS: Đang xử lý
+  job_status_QUEUED: Đang chờ
   max_speakers: Max Speakers
   max_speakers_help: Số lượng người nói tối đa được nhận dạng
   mic_input: Đầu vào microphone
+  reconnect_failed: Phiên âm đã dừng vì kết nối lại thất bại. Vui lòng bắt đầu phiên âm lại
+  reconnecting: Kết nối phiên âm bị gián đoạn. Đang tự động kết nối lại
   result_placeholder: Kết quả nhận dạng giọng nói sẽ được hiển thị ở đây
+  retention_notice: Âm thanh bị xóa khi phiên âm kết thúc. Kết quả được lưu cho đến khi xóa tác vụ. Nếu có thời hạn lưu, ngày sẽ hiển thị ở mỗi tác vụ.
   screen_audio: Âm thanh màn hình
   screen_audio_error: Lỗi âm thanh màn hình
   screen_audio_notice: 'Đối với Windows: Chọn tab "Toàn bộ màn hình" và bật "Chia sẻ âm thanh hệ thống".<br/>Đối với Mac: Chọn "Chrome Tab" và bật "Also share tab audio".<br/>Chrome và Edge hoạt động. Firefox không hoạt động.'
   select_input_method: Vui lòng chọn từ đầu vào microphone hoặc tải lên tệp
+  selected_files: 'Đã chọn {{count}} tệp'
   speaker_names: Tên người nói (phân cách bằng dấu phẩy)
   speaker_recognition: Nhận dạng người nói
-  start_recording: Bắt đầu ghi âm
-  stop_recording: Dừng ghi âm
+  start_bulk: 'Bắt đầu phiên âm ({{count}} tệp)'
+  start_recording: Bắt đầu phiên âm
+  stop_recording: Dừng phiên âm
   supported_files: 'Có thể sử dụng các tệp mp3, mp4, wav, flac, ogg, amr, webm, m4a'
   title: Nhận dạng giọng nói
+  upload_error: Tải lên thất bại
+  upload_uploading: Đang tải lên
+  upload_waiting: Đang chờ
 translate:
   additional_context: Ngữ cảnh bổ sung
   additional_context_placeholder: Có thể nhập các điểm bổ sung muốn xem xét (như tính thân mật, v.v.)
@@ -875,7 +998,6 @@ useCaseBuilder:
       Bằng cách thiết lập ngữ cảnh bổ sung, có thể trích xuất chỉ thông tin mong muốn.
     summarize_article: Tóm tắt
     summarize_article_description: Tóm tắt bài viết cho OGP (bản xem trước bài viết hiển thị khi chia sẻ liên kết bài viết). Bằng cách thiết lập OGP phù hợp, có thể truyền đạt đúng tóm tắt bài viết khi bài viết được chia sẻ.
-  builderMode: Chế độ builder
   cancel: Hủy
   create: Tạo
   createDescription: Tạo trường hợp sử dụng. Vui lòng kiểm tra hoạt động trong preview trước khi tạo. Có thể chỉnh sửa sau khi tạo.
@@ -893,13 +1015,14 @@ useCaseBuilder:
   enterPromptTemplate: Vui lòng nhập template prompt
   enterTitle: Vui lòng nhập tiêu đề
   error:
-    duplicate_select_options: '{{select:{{label}}}} chứa tùy chọn trùng lặp.'
-    empty_select_options: '{{select:{{label}}}} chứa tùy chọn trống.'
+    duplicate_select_options: '{{placeholder}} chứa tùy chọn trùng lặp.'
+    empty_select_options: '{{placeholder}} chứa tùy chọn trống.'
+    invalid_kb_filter: 'Bộ lọc của retrieveKnowledgeBase{{label}} không hợp lệ: {{message}}'
     missing_kb_text_form: >-
-      Vui lòng mô tả form {{text{{label}}}}
+      Vui lòng mô tả form {{placeholder}}
       để nhập truy vấn tìm kiếm Knowledge Base trong template prompt.
     missing_select_options: '{{select}} không có tùy chọn được thiết lập. Vui lòng thiết lập như {{select:nhãn:tùy chọn1,tùy chọn2}}'
-    missing_text_form: 'Vui lòng mô tả form {{text{{label}}}} để nhập truy vấn tìm kiếm Amazon Kendra trong template prompt.'
+    missing_text_form: 'Vui lòng mô tả form {{placeholder}} để nhập truy vấn tìm kiếm Amazon Kendra trong template prompt.'
     rag_kendra_not_enabled: >-
       {{retrieveKendra}} được chỉ định trong template prompt nhưng RAG chat (Amazon
       Kendra) không được bật trong GenU.。
@@ -1001,6 +1124,10 @@ useCaseBuilder:
         {{text:Câu hỏi}}
         </questions>
       title: RAG đơn giản
+    retrieveKnowledgeBaseFilterDescription: >-
+      Thêm JSON siêu dữ liệu sau nhãn để chỉ tìm các tài liệu có siêu dữ liệu phù hợp (xem ví dụ bên dưới). Chỉ ghi giá trị nghĩa là bằng; ghi toán tử nghĩa là so sánh. Các toán tử: equals, notEquals, greaterThan, greaterThanOrEquals, lessThan, lessThanOrEquals, in, notIn, startsWith, stringContains và listContains. Tài liệu phải thỏa mọi điều kiện, cùng với bộ lọc do quản trị viên đặt.
+    retrieveKnowledgeBaseFilterExample:
+      title: Ví dụ lọc theo siêu dữ liệu
     selectPlaceholderDescription: >-
       {{select}} là placeholder để định nghĩa selectbox.
       {{select}} không thể bỏ qua nhãn và tùy chọn.
@@ -1057,6 +1184,7 @@ useCaseBuilder:
   modelNotFixedDescription: UI lựa chọn mô hình được hiển thị và người dùng có thể tự do lựa chọn mô hình.
   myUseCases: Trường hợp sử dụng của tôi
   noMyUseCases: Không có trường hợp sử dụng của tôi.
+  noPublicUseCases: Chưa có trường hợp sử dụng công khai nào.
   noUpdateContent: Không có nội dung cập nhật
   noUserInput: Trường hợp sử dụng không nhận đầu vào từ người dùng. Vui lòng thêm placeholder vào template prompt hoặc bật đính kèm tệp.
   notExistOrNotShared: Trường hợp sử dụng này không tồn tại hoặc là trường hợp sử dụng không được chia sẻ.
@@ -1069,6 +1197,8 @@ useCaseBuilder:
     Không thể tạo trường hợp sử dụng không nhận đầu vào từ người dùng.Vui lòng định nghĩa Placeholder trong template prompt hoặc 
     bật đính kèm tệp.
   promptTemplatePlaceholder: Về cách viết template prompt, vui lòng xem "Trợ giúp" hoặc "Bộ sưu tập mẫu".
+  publicUseCases: Trường hợp sử dụng công khai
+  publicUseCasesDescription: Các trường hợp sử dụng do người dùng chia sẻ. Mọi người dùng có thể đăng nhập vào ứng dụng này đều có thể sử dụng.
   recentlyUsed: Lịch sử sử dụng
   resultPlaceholder: Kết quả sẽ được hiển thị ở đây
   returnToTop: Quay về màn hình TOP
@@ -1153,9 +1283,14 @@ videoAnalyzer:
 voiceChat:
   close: Kết thúc Phiên
   default_system_prompt: You are an AI assistant.
+  gender:
+    feminine: Giọng nữ tính
+    masculine: Giọng nam tính
   im_listening: Hãy phát biểu
+  multilingual: Đa ngôn ngữ
   start: Bắt đầu phiên
   title: Voice Chat
+  voice: Giọng nói
 webcontent:
   additional_context: Ngữ cảnh bổ sung
   additional_context_placeholder: 'Có thể nhập các điểm bổ sung muốn xem xét (ví dụ: tóm tắt)'
@@ -1237,6 +1372,7 @@ writer:
   saved: Đã lưu
   saving: Đang lưu
   system: Hệ thống
+  table: Bảng
   textEditorDescription: >-
     Editor này có thể được sử dụng như editor văn bản thông thường. Hỗ trợ các định dạng cơ bản như in đậm, in nghiêng, danh sách, tiêu đề. Ngoài ra, số ký tự đang viết cũng được hiển thị.
   title: Viết văn

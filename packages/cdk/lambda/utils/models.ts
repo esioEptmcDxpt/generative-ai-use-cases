@@ -24,14 +24,20 @@ import {
   ConverseStreamOutput,
   ConversationRole,
   ContentBlock,
+  GuardrailConverseImageFormat,
+  Message,
 } from '@aws-sdk/client-bedrock-runtime';
-import { modelMetadata } from '@generative-ai-use-cases/common';
+import {
+  BEDROCK_TEXT_MODELS,
+  convertTextDocumentToUtf8,
+  modelMetadata,
+} from '@generative-ai-use-cases/common';
 import {
   applyAutoCacheToMessages,
   applyAutoCacheToSystem,
 } from './promptCache';
 import { getFormatFromMimeType, getMimeTypeFromFileName } from './media';
-import { convertToSafeFilename } from './fileNameUtils';
+import { createUniqueDocumentNamer } from './fileNameUtils';
 
 // Default Models
 
@@ -50,8 +56,8 @@ const lightWeightModelIds = modelIds.filter(
 const defaultModelConfiguration = lightWeightModelIds[0] || modelIds[0];
 export const defaultModel: Model = {
   type: 'bedrock',
-  modelId: defaultModelConfiguration.modelId,
-  region: defaultModelConfiguration.region,
+  modelId: defaultModelConfiguration?.modelId ?? '',
+  region: defaultModelConfiguration?.region ?? '',
 };
 
 const imageGenerationModels: ModelConfiguration[] = (
@@ -88,252 +94,6 @@ export const defaultVideoGenerationModel: Model = {
   type: 'bedrock',
   modelId: videoGenerationModels?.[0]?.modelId ?? '',
   region: videoGenerationModels?.[0]?.region ?? '',
-};
-
-// Model Params
-
-const DEFAULT_64K_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 65536,
-    temperature: 1,
-    topP: 1,
-  },
-};
-
-const DEFAULT_128K_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 131072,
-    temperature: 1,
-    topP: 1,
-  },
-};
-
-const CLAUDE_SONNET_4_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 64000,
-    temperature: 1,
-  },
-};
-
-const CLAUDE_OPUS_4_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 32000,
-    temperature: 1,
-    topP: 0.999,
-  },
-};
-
-const CLAUDE_OPUS_4_5_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 64000,
-    temperature: 1,
-  },
-};
-
-const CLAUDE_OPUS_4_6_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-    temperature: 1,
-  },
-};
-
-const CLAUDE_FABLE_5_1_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_OPUS_5_5_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_SONNET_5_5_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_HAIKU_5_5_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_OPUS_5_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_OPUS_4_8_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_OPUS_4_7_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_SONNET_4_6_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 64000,
-    temperature: 1,
-  },
-};
-
-const CLAUDE_SONNET_5_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_FABLE_5_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 128000,
-  },
-};
-
-const CLAUDE_3_5_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 8192,
-    temperature: 0.6,
-    topP: 0.8,
-  },
-};
-
-const CLAUDE_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 4096,
-    temperature: 0.6,
-    topP: 0.8,
-  },
-};
-
-const TITAN_TEXT_DEFAULT_PARAMS: ConverseInferenceParams = {
-  // Converse API only accepts 3000, instead of 3072, which is described in the doc.
-  // If 3072 is accepted, revert to 3072.
-  // https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-text.html
-  inferenceConfig: {
-    maxTokens: 3000,
-    temperature: 0.7,
-    topP: 1.0,
-  },
-};
-
-const LLAMA_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 2048,
-    temperature: 0.5,
-    topP: 0.9,
-    stopSequences: ['<|eot_id|>'],
-  },
-};
-
-const MISTRAL_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 8192,
-    temperature: 0.6,
-    topP: 0.99,
-  },
-};
-
-const MIXTRAL_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 4096,
-    temperature: 0.6,
-    topP: 0.99,
-  },
-};
-
-const COMMANDR_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 4000,
-    temperature: 0.3,
-    topP: 0.75,
-  },
-};
-
-const NOVA_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 5120,
-    temperature: 0.7,
-    topP: 0.9,
-  },
-  // There are no additional costs for cache writes with Amazon Nova models
-  promptCachingConfig: {
-    autoCacheFields: {
-      system: true,
-      messages: true,
-    },
-  },
-};
-
-const NOVA_2_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 65535,
-    temperature: 1,
-  },
-  // There are no additional costs for cache writes with Amazon Nova models
-  promptCachingConfig: {
-    autoCacheFields: {
-      system: true,
-      messages: true,
-    },
-  },
-};
-
-const DEEPSEEK_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 32768,
-    temperature: 0.6,
-    topP: 0.95,
-  },
-};
-
-// Qwen3 model parameters based on actual AWS Bedrock limits
-const QWEN_16K_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 16384,
-    temperature: 0.7,
-    topP: 0.9,
-  },
-};
-
-const QWEN_64K_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 65536,
-    temperature: 0.7,
-    topP: 0.9,
-  },
-};
-
-const QWEN_192K_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 196608,
-    temperature: 0.7,
-    topP: 0.9,
-  },
-};
-
-const PALMYRA_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 8192,
-    temperature: 1,
-    topP: 0.9,
-  },
-};
-
-const OPENAI_DEFAULT_PARAMS: ConverseInferenceParams = {
-  inferenceConfig: {
-    maxTokens: 8192,
-    temperature: 1,
-    topP: 1.0,
-  },
 };
 
 const USECASE_DEFAULT_PARAMS: UsecaseConverseInferenceParams = {
@@ -458,6 +218,64 @@ const mergeConverseInferenceParams = (
 
 // API call, extract string from output, etc.
 
+// Bedrock rejects a text block that is empty or only whitespace, in any turn
+// and in the system prompt (#1685). Such text reaches here from a reply
+// stopped before its first character, a retry, an edited message or an empty
+// system prompt, and once saved it breaks every later request of that chat.
+// Dropping the block is not enough: a turn with a document must also have
+// text. So a blank turn gets a short placeholder, and a blank system prompt
+// is left out.
+const isBlank = (text: string) => text.trim() === '';
+const BLANK_TEXT_PLACEHOLDER = {
+  user: '(no text)',
+  assistant: '(no response)',
+} as const;
+
+// With a guardrail, Bedrock checks every message of the request as input, so
+// one earlier reply with, say, a URL in it (shown to the user, since replies
+// are checked asynchronously) blocks every later message of the chat. With
+// guardContent in a request, Bedrock checks only what is in it, so all user
+// text and images go in it and the replies stay out. Wrapping only the newest
+// user text is not enough: a user message that was blocked stays in the
+// history, and it would reach the model unchecked on the next turn.
+// guardContent takes only PNG and JPEG images; GIF and WebP stay as they are,
+// as Bedrock can't check them (a guardrail with image filters rejects them).
+const GUARDABLE_IMAGE_FORMATS: string[] = Object.values(
+  GuardrailConverseImageFormat
+);
+
+const guardUserContent = (block: ContentBlock): ContentBlock => {
+  if (block.text !== undefined) {
+    return {
+      guardContent: { text: { text: block.text } },
+    } as ContentBlock.GuardContentMember;
+  }
+  if (
+    block.image?.format &&
+    GUARDABLE_IMAGE_FORMATS.includes(block.image.format)
+  ) {
+    return {
+      guardContent: {
+        image: {
+          format: block.image.format as GuardrailConverseImageFormat,
+          source: block.image.source,
+        },
+      },
+    } as ContentBlock.GuardContentMember;
+  }
+  return block;
+};
+
+const guardUserContents = (conversation: Message[]): Message[] =>
+  conversation.map((message) =>
+    message.role !== ConversationRole.USER
+      ? message
+      : {
+          ...message,
+          content: (message.content ?? []).map(guardUserContent),
+        }
+  );
+
 const createConverseCommandInput = (
   messages: UnrecordedMessage[],
   id: string,
@@ -467,10 +285,13 @@ const createConverseCommandInput = (
 ) => {
   // Set the string passed in the system role to the system prompt
   const system = messages.find((message) => message.role === 'system');
-  const systemContext = system ? [{ text: system.content }] : [];
+  const systemContext =
+    system && !isBlank(system.content) ? [{ text: system.content }] : [];
 
   // Add the string of user role and assistant role other than the system role to the conversation
   messages = messages.filter((message) => message.role !== 'system');
+  // Document names must be unique across the whole request, past turns included
+  const toDocumentName = createUniqueDocumentNamer();
   const conversation = messages.map((message) => {
     const contentBlocks: ContentBlock[] = [];
 
@@ -496,9 +317,12 @@ const createConverseCommandInput = (
           contentBlocks.push({
             document: {
               format,
-              name: convertToSafeFilename(extra.name),
+              name: toDocumentName(extra.name),
               source: {
-                bytes: Buffer.from(extra.source.data, 'base64'),
+                bytes: convertTextDocumentToUtf8(
+                  Buffer.from(extra.source.data, 'base64'),
+                  format
+                ),
               },
             },
           } as ContentBlock.DocumentMember);
@@ -526,7 +350,11 @@ const createConverseCommandInput = (
       });
     }
 
-    contentBlocks.push({ text: message.content });
+    contentBlocks.push({
+      text: isBlank(message.content)
+        ? BLANK_TEXT_PLACEHOLDER[message.role === 'user' ? 'user' : 'assistant']
+        : message.content,
+    });
     return {
       role:
         message.role === 'user'
@@ -543,16 +371,19 @@ const createConverseCommandInput = (
     usecaseParams
   );
 
+  const guardrailConfig = createGuardrailConfig();
+  const guardedConversation = guardrailConfig
+    ? guardUserContents(conversation)
+    : conversation;
+
   // Apply prompt caching
   const autoCacheFields = params.promptCachingConfig?.autoCacheFields || {};
   const conversationWithCache = autoCacheFields['messages']
-    ? applyAutoCacheToMessages(conversation, model.modelId)
-    : conversation;
+    ? applyAutoCacheToMessages(guardedConversation, model.modelId)
+    : guardedConversation;
   const systemContextWithCache = autoCacheFields['system']
     ? applyAutoCacheToSystem(systemContext, model.modelId)
     : systemContext;
-
-  const guardrailConfig = createGuardrailConfig();
 
   const converseCommandInput: ConverseCommandInput = {
     modelId: model.modelId,
@@ -581,7 +412,8 @@ const createConverseCommandInput = (
       // Adaptive thinking (Claude Opus 4.6+)
       // https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html
       converseCommandInput.additionalModelRequestFields = {
-        thinking: { type: 'adaptive' },
+        // Opus 4.7+ and the 5.x models return no thinking text without display
+        thinking: { type: 'adaptive', display: 'summarized' },
         output_config: {
           effort: model.modelParameters?.reasoningConfig?.effort || 'high',
         },
@@ -613,10 +445,15 @@ const createConverseCommandInputWithoutSystemContext = (
   usecaseConverseInferenceParams: UsecaseConverseInferenceParams
 ) => {
   // Since system is not available, system is also included as user.
+  // Copy the first turn instead of editing it, so the caller's messages stay
+  // unchanged, and add nothing when there is no system prompt.
   const system = messages.find((message) => message.role === 'system');
   messages = messages.filter((message) => message.role !== 'system');
-  if (messages.length > 0 && messages[0].role === 'user') {
-    messages[0].content = system?.content + messages[0].content;
+  if (system && messages.length > 0 && messages[0].role === 'user') {
+    messages = [
+      { ...messages[0], content: system.content + messages[0].content },
+      ...messages.slice(1),
+    ];
   }
 
   return createConverseCommandInput(
@@ -1024,1091 +861,62 @@ const createBodyVideoLumaRayV2 = (params: GenerateVideoParams) => {
 
 // Definition of parameters and functions for each model related to text generation
 
-export const BEDROCK_TEXT_GEN_MODELS: {
-  [key: string]: {
-    defaultParams: ConverseInferenceParams;
-    usecaseParams: UsecaseConverseInferenceParams;
-    createConverseCommandInput: (
-      messages: UnrecordedMessage[],
-      id: string,
-      model: Model,
-      defaultParams: ConverseInferenceParams,
-      usecaseParams: UsecaseConverseInferenceParams
-    ) => ConverseCommandInput;
-    createConverseStreamCommandInput: (
-      messages: UnrecordedMessage[],
-      id: string,
-      model: Model,
-      defaultParams: ConverseInferenceParams,
-      usecaseParams: UsecaseConverseInferenceParams
-    ) => ConverseStreamCommandInput;
-    extractConverseOutput: (body: ConverseCommandOutput) => StreamingChunk;
-    extractConverseStreamOutput: (body: ConverseStreamOutput) => StreamingChunk;
-  };
-} = {
-  'global.anthropic.claude-fable-5-1': {
-    defaultParams: CLAUDE_FABLE_5_1_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-opus-5-5': {
-    defaultParams: CLAUDE_OPUS_5_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-sonnet-5-5': {
-    defaultParams: CLAUDE_SONNET_5_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-haiku-5-5': {
-    defaultParams: CLAUDE_HAIKU_5_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-opus-5': {
-    defaultParams: CLAUDE_OPUS_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-opus-5': {
-    defaultParams: CLAUDE_OPUS_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-opus-5': {
-    defaultParams: CLAUDE_OPUS_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'au.anthropic.claude-opus-5': {
-    defaultParams: CLAUDE_OPUS_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-opus-4-8': {
-    defaultParams: CLAUDE_OPUS_4_8_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-opus-4-8': {
-    defaultParams: CLAUDE_OPUS_4_8_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-opus-4-8': {
-    defaultParams: CLAUDE_OPUS_4_8_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'jp.anthropic.claude-opus-4-8': {
-    defaultParams: CLAUDE_OPUS_4_8_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-opus-4-7': {
-    defaultParams: CLAUDE_OPUS_4_7_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-opus-4-7': {
-    defaultParams: CLAUDE_OPUS_4_7_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-opus-4-7': {
-    defaultParams: CLAUDE_OPUS_4_7_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'jp.anthropic.claude-opus-4-7': {
-    defaultParams: CLAUDE_OPUS_4_7_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-opus-4-6-v1': {
-    defaultParams: CLAUDE_OPUS_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-opus-4-6-v1': {
-    defaultParams: CLAUDE_OPUS_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'au.anthropic.claude-opus-4-6-v1': {
-    defaultParams: CLAUDE_OPUS_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-opus-4-6-v1': {
-    defaultParams: CLAUDE_OPUS_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-sonnet-5': {
-    defaultParams: CLAUDE_SONNET_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-sonnet-5': {
-    defaultParams: CLAUDE_SONNET_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-fable-5': {
-    defaultParams: CLAUDE_FABLE_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-sonnet-4-6': {
-    defaultParams: CLAUDE_SONNET_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-sonnet-4-6': {
-    defaultParams: CLAUDE_SONNET_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-sonnet-4-6': {
-    defaultParams: CLAUDE_SONNET_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'au.anthropic.claude-sonnet-4-6': {
-    defaultParams: CLAUDE_SONNET_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'jp.anthropic.claude-sonnet-4-6': {
-    defaultParams: CLAUDE_SONNET_4_6_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-opus-4-5-20251101-v1:0': {
-    defaultParams: CLAUDE_OPUS_4_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-opus-4-1-20250805-v1:0': {
-    defaultParams: CLAUDE_OPUS_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-opus-4-20250514-v1:0': {
-    defaultParams: CLAUDE_OPUS_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-opus-4-5-20251101-v1:0': {
-    defaultParams: CLAUDE_OPUS_4_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-sonnet-4-5-20250929-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-sonnet-4-5-20250929-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-sonnet-4-5-20250929-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'jp.anthropic.claude-sonnet-4-5-20250929-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-haiku-4-5-20251001-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-haiku-4-5-20251001-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-haiku-4-5-20251001-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'jp.anthropic.claude-haiku-4-5-20251001-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.anthropic.claude-sonnet-4-20250514-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-sonnet-4-20250514-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-sonnet-4-20250514-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.anthropic.claude-sonnet-4-20250514-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'anthropic.claude-3-5-sonnet-20241022-v2:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-3-5-sonnet-20241022-v2:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.anthropic.claude-3-5-sonnet-20241022-v2:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'anthropic.claude-3-5-haiku-20241022-v1:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-3-7-sonnet-20250219-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-3-7-sonnet-20250219-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.anthropic.claude-3-7-sonnet-20250219-v1:0': {
-    defaultParams: CLAUDE_SONNET_4_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-3-5-haiku-20241022-v1:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'anthropic.claude-3-5-sonnet-20240620-v1:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-3-5-sonnet-20240620-v1:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-3-5-sonnet-20240620-v1:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.anthropic.claude-3-5-sonnet-20240620-v1:0': {
-    defaultParams: CLAUDE_3_5_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'anthropic.claude-3-opus-20240229-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-3-opus-20240229-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'anthropic.claude-3-sonnet-20240229-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-3-sonnet-20240229-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-3-sonnet-20240229-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.anthropic.claude-3-sonnet-20240229-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'anthropic.claude-3-haiku-20240307-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.anthropic.claude-3-haiku-20240307-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.anthropic.claude-3-haiku-20240307-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.anthropic.claude-3-haiku-20240307-v1:0': {
-    defaultParams: CLAUDE_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'amazon.titan-text-express-v1': {
-    defaultParams: TITAN_TEXT_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'amazon.titan-text-premier-v1:0': {
-    defaultParams: TITAN_TEXT_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'meta.llama3-8b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'meta.llama3-70b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'meta.llama3-1-8b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'meta.llama3-1-70b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'meta.llama3-1-405b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.meta.llama3-2-1b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.meta.llama3-2-3b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.meta.llama3-2-11b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.meta.llama3-2-90b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.meta.llama3-3-70b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.meta.llama4-scout-17b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.meta.llama4-maverick-17b-instruct-v1:0': {
-    defaultParams: LLAMA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.mistral-7b-instruct-v0:2': {
-    defaultParams: MISTRAL_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.mixtral-8x7b-instruct-v0:1': {
-    defaultParams: MIXTRAL_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.mistral-small-2402-v1:0': {
-    defaultParams: MISTRAL_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.mistral-large-2402-v1:0': {
-    defaultParams: MISTRAL_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.mistral-large-2407-v1:0': {
-    defaultParams: MISTRAL_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.mistral.pixtral-large-2502-v1:0': {
-    defaultParams: MISTRAL_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.mistral.pixtral-large-2502-v1:0': {
-    defaultParams: MISTRAL_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.mistral-large-3-675b-instruct': {
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.ministral-3-3b-instruct': {
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.ministral-3-8b-instruct': {
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.ministral-3-14b-instruct': {
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'mistral.magistral-small-2509': {
-    defaultParams: DEFAULT_64K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'cohere.command-r-v1:0': {
-    defaultParams: COMMANDR_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'cohere.command-r-plus-v1:0': {
-    defaultParams: COMMANDR_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-
-  'amazon.nova-pro-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'amazon.nova-lite-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'amazon.nova-micro-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.amazon.nova-premier-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.amazon.nova-pro-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.amazon.nova-lite-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.amazon.nova-micro-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.amazon.nova-2-lite-v1:0': {
-    defaultParams: NOVA_2_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.amazon.nova-pro-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.amazon.nova-lite-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'eu.amazon.nova-micro-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.amazon.nova-pro-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.amazon.nova-lite-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'apac.amazon.nova-micro-v1:0': {
-    defaultParams: NOVA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'jp.amazon.nova-2-lite-v1:0': {
-    defaultParams: NOVA_2_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'global.amazon.nova-2-lite-v1:0': {
-    defaultParams: NOVA_2_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'deepseek.v3-v1:0': {
-    defaultParams: DEEPSEEK_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.deepseek.r1-v1:0': {
-    defaultParams: DEEPSEEK_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'qwen.qwen3-235b-a22b-2507-v1:0': {
-    defaultParams: QWEN_192K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'qwen.qwen3-32b-v1:0': {
-    defaultParams: QWEN_16K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'qwen.qwen3-coder-480b-a35b-v1:0': {
-    defaultParams: QWEN_64K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'qwen.qwen3-coder-30b-a3b-v1:0': {
-    defaultParams: QWEN_192K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'qwen.qwen3-next-80b-a3b': {
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'qwen.qwen3-vl-235b-a22b': {
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInput,
-    createConverseStreamCommandInput: createConverseStreamCommandInput,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  // Although Palmyra supports system context, the model seems work best without it.
-  'us.writer.palmyra-x4-v1:0': {
-    defaultParams: PALMYRA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'us.writer.palmyra-x5-v1:0': {
-    defaultParams: PALMYRA_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'openai.gpt-oss-120b-1:0': {
-    defaultParams: OPENAI_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'openai.gpt-oss-20b-1:0': {
-    defaultParams: OPENAI_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'google.gemma-3-4b-it': {
-    defaultParams: DEFAULT_64K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'google.gemma-3-12b-it': {
-    defaultParams: DEFAULT_64K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'google.gemma-3-27b-it': {
-    defaultParams: DEFAULT_64K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  // MiniMax AI
-  'minimax.minimax-m2': {
-    // Max output token set to 128K since context length 196K
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  // Moonshot AI
-  'moonshot.kimi-k2-thinking': {
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  // NVIDIA
-  'nvidia.nemotron-nano-9b-v2': {
-    defaultParams: DEFAULT_64K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'nvidia.nemotron-nano-12b-v2': {
-    defaultParams: DEFAULT_64K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
-  'nvidia.nemotron-nano-3-30b': {
-    defaultParams: DEFAULT_128K_DEFAULT_PARAMS,
-    usecaseParams: USECASE_DEFAULT_PARAMS,
-    createConverseCommandInput: createConverseCommandInputWithoutSystemContext,
-    createConverseStreamCommandInput:
-      createConverseStreamCommandInputWithoutSystemContext,
-    extractConverseOutput: extractConverseOutput,
-    extractConverseStreamOutput: extractConverseStreamOutput,
-  },
+// The request builders for one text model. Everything model-specific comes
+// from modelMetadata (common): defaultParams, and flags such as
+// noSystemPrompt and noSamplingParams that createConverseCommandInput reads.
+type TextGenModelConfig = {
+  defaultParams: ConverseInferenceParams;
+  usecaseParams: UsecaseConverseInferenceParams;
+  createConverseCommandInput: (
+    messages: UnrecordedMessage[],
+    id: string,
+    model: Model,
+    defaultParams: ConverseInferenceParams,
+    usecaseParams: UsecaseConverseInferenceParams
+  ) => ConverseCommandInput;
+  createConverseStreamCommandInput: (
+    messages: UnrecordedMessage[],
+    id: string,
+    model: Model,
+    defaultParams: ConverseInferenceParams,
+    usecaseParams: UsecaseConverseInferenceParams
+  ) => ConverseStreamCommandInput;
+  extractConverseOutput: (body: ConverseCommandOutput) => StreamingChunk;
+  extractConverseStreamOutput: (body: ConverseStreamOutput) => StreamingChunk;
 };
+
+const textGenModelConfig = (modelId: string): TextGenModelConfig => {
+  const { flags, defaultParams } = modelMetadata[modelId];
+  if (!defaultParams) {
+    throw new Error(
+      `Text model ${modelId} has no defaultParams in modelMetadata`
+    );
+  }
+  return flags.noSystemPrompt
+    ? {
+        defaultParams,
+        usecaseParams: USECASE_DEFAULT_PARAMS,
+        createConverseCommandInput:
+          createConverseCommandInputWithoutSystemContext,
+        createConverseStreamCommandInput:
+          createConverseStreamCommandInputWithoutSystemContext,
+        extractConverseOutput,
+        extractConverseStreamOutput,
+      }
+    : {
+        defaultParams,
+        usecaseParams: USECASE_DEFAULT_PARAMS,
+        createConverseCommandInput,
+        createConverseStreamCommandInput,
+        extractConverseOutput,
+        extractConverseStreamOutput,
+      };
+};
+
+export const BEDROCK_TEXT_GEN_MODELS: Record<string, TextGenModelConfig> =
+  Object.fromEntries(
+    BEDROCK_TEXT_MODELS.map((modelId) => [modelId, textGenModelConfig(modelId)])
+  );
 
 // Definition of parameters and functions for each image generation model
 

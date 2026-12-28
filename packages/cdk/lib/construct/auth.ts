@@ -1,5 +1,6 @@
 import { Duration } from 'aws-cdk-lib';
 import {
+  CfnUserPoolGroup,
   UserPool,
   UserPoolClient,
   UserPoolOperation,
@@ -19,6 +20,8 @@ export interface AuthProps {
   readonly allowedIpV6AddressRanges?: string[] | null;
   readonly allowedSignUpEmailDomains?: string[] | null;
   readonly samlAuthEnabled: boolean;
+  // Days a sign-in lasts; unset keeps Cognito's default (30 days)
+  readonly refreshTokenValidityDays?: number | null;
 }
 
 export class Auth extends Construct {
@@ -48,6 +51,11 @@ export class Auth extends Construct {
 
     const client = userPool.addClient('client', {
       idTokenValidity: Duration.days(1),
+      ...(props.refreshTokenValidityDays
+        ? {
+            refreshTokenValidity: Duration.days(props.refreshTokenValidityDays),
+          }
+        : {}),
     });
 
     const idPool = new IdentityPool(this, 'IdentityPool', {
@@ -123,6 +131,15 @@ export class Auth extends Construct {
         checkEmailDomainFunction
       );
     }
+
+    // GenU administrators: members can open the admin page (all-user usage).
+    // Add users to this group in the Cognito console or with the CLI.
+    // Same name and construct id as v6, so the group carries over on upgrade.
+    new CfnUserPoolGroup(this, 'AdminGroup', {
+      userPoolId: userPool.userPoolId,
+      groupName: 'SystemAdminGroup',
+      description: 'GenU administrators with access to the admin page',
+    });
 
     this.client = client;
     this.userPool = userPool;

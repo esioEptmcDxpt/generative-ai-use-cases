@@ -30,6 +30,9 @@ export class ResearchAgentCoreStack extends Stack {
           env: params.env,
           braveApiKey: params.researchAgentBraveApiKey,
           tavilyApiKey: params.researchAgentTavilyApiKey,
+          webSearchEnabled: params.researchAgentWebSearchEnabled,
+          webSearchExcludeDomains:
+            params.researchAgentWebSearchExcludeDomains ?? undefined,
           gatewayArns: params.agentCoreGatewayArns ?? undefined,
         }
       );
@@ -57,6 +60,9 @@ export class ResearchAgentCoreStack extends Stack {
       new CfnOutput(this, REMOTE_OUTPUT_KEYS.RESEARCH_AGENT_FILE_BUCKET_NAME, {
         value: this.researchAgentCore.fileBucket.bucketName,
       });
+
+      // Kept for the main stack's former import (see AgentCoreStack).
+      this.exportValue(this.researchAgentCore.fileBucket.bucketName);
     }
   }
 

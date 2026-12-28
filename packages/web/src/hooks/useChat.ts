@@ -27,6 +27,8 @@ import { SWRInfiniteKeyedMutator } from 'swr/infinite';
 import { getPrompter } from '../prompts';
 import { findModelByModelId } from './useModel';
 import useFileApi from './useFileApi';
+import { initialSystemContext } from './useChatPreferences';
+import { withContinueRequest } from '../utils/continueOutput';
 
 type GenerationMode = 'normal' | 'continue' | 'retry' | 'edit';
 
@@ -134,6 +136,7 @@ const useChatState = create<{
     model?: Model,
     metadata?: Metadata
   ) => void;
+  moveAssistantTextToTrace: (id: string, text: string, trace: string) => void;
   addMessageIdsToUnrecordedMessages: (id: string) => ToBeRecordedMessage[];
   replaceMessages: (id: string, messages: RecordedMessage[]) => void;
   setPredictedTitle: (id: string) => Promise<void>;
@@ -145,7 +148,7 @@ const useChatState = create<{
     predictStream,
     predictTitle,
   } = useChatApi();
-  const { getS3Uri } = useFileApi();
+  const { getS3Uri, isUserFileUrl } = useFileApi();
 
   const getModelId = (id: string) => {
     return get().modelIds[id] || '';
@@ -202,7 +205,7 @@ const useChatState = create<{
 
   const initChatWithSystemContext = (id: string) => {
     const prompter = getPrompter(getModelId(id));
-    const systemContext = prompter.systemContext(id);
+    const systemContext = initialSystemContext(id, prompter.systemContext(id));
 
     initChat(id, [{ role: 'system', content: systemContext }], undefined);
   };
@@ -347,8 +350,21 @@ const useChatState = create<{
                 data: s3Uri,
               },
             };
+          } else if (
+            (data.type === 'image' || data.type === 'file') &&
+            data.source.type === 's3'
+          ) {
+            // Send the S3 URL of images and documents as it is. The Lambda
+            // function reads them from S3, so the request stays small however
+            // many files the conversation has (#1334, #1348).
+            // Files saved outside the per-user layout (`users/...`, before it
+            // was introduced) cannot be read, so they are left out as before
+            // instead of failing the whole message.
+            return isUserFileUrl(data.source.data)
+              ? data
+              : { ...data, source: { ...data.source, data: '' } };
           } else {
-            // Otherwise (image and file) send base64 encoded data
+            // Otherwise send base64 encoded data
             // When predicting, the information such as "data:image/png..." is not needed, so delete it
             const base64EncodedData =
               uploadedFiles
@@ -399,6 +415,28 @@ const useChatState = create<{
     return /^```\s*(\w*)\s*\n([\s\S]*?)\n```\s*$/.test(text);
   };
 
+  // An agent's text that turned out to be a note before a tool call: it
+  // leaves the end of the answer and goes to the trace, ahead of `trace`
+  const moveAssistantTextToTrace = (
+    id: string,
+    text: string,
+    trace: string
+  ) => {
+    set((state) => ({
+      chats: produce(state.chats, (draft) => {
+        const message = draft[id].messages[draft[id].messages.length - 1];
+        if (!message || message.role !== 'assistant') return;
+        // Only what is still at the end of the answer is moved
+        const note = message.content.endsWith(text) ? text.trim() : '';
+        if (note) {
+          message.content = message.content.slice(0, -text.length);
+        }
+        message.trace =
+          (message.trace || '') + (note ? `${note}\n` : '') + trace;
+      }),
+    }));
+  };
+
   const addChunkToAssistantMessage = (
     id: string,
     chunk: string,
@@ -414,6 +452,12 @@ const useChatState = create<{
         let traceInlineMessage: string | undefined = undefined;
         if (trace && !isExactlyCodeBlock(trace.trim())) {
           traceInlineMessage = trace.trim();
+        }
+
+        // Keep the newest request on its own before adding up below. The
+        // context gauge needs what the next request starts from, not the sum.
+        if (metadata) {
+          metadata.latestUsage = { ...metadata.usage };
         }
 
         // If new metadata came when old metadata exist, add up numbers
@@ -565,20 +609,11 @@ const useChatState = create<{
         ? [chatMessages[0], ...chatMessages.slice(-2, sliceEndIndex)]
         : chatMessages.slice(0, sliceEndIndex);
 
-      // If the assistant's message ends with trailing whitespace in the case of continuing to output, the following error occurs
-      // final assistant content cannot end with trailing whitespace
-      // Assistant's message is trimmed of trailing whitespace
+      // In the case of continuing to output, ask for the rest in a user
+      // message instead of prefilling the assistant's message, which newer
+      // models reject. The output is still appended to the cut-off message.
       if (generationMode === 'continue') {
-        inputMessages = inputMessages.map((m: UnrecordedMessage, i: number) => {
-          if (i === inputMessages.length - 1) {
-            return {
-              ...m,
-              content: m.content.trimEnd(),
-            };
-          } else {
-            return m;
-          }
-        });
+        inputMessages = withContinueRequest(inputMessages);
       }
 
       // In the case of retrying, set the last assistant's message to blank
@@ -802,6 +837,24 @@ const useChatState = create<{
       });
 
       replaceMessages(id, messages);
+
+      // The server stamped updatedDate. Move the chat up in the cached history
+      // right away, then refetch: the refetch started by setPredictedTitle
+      // above was sent before the save and may still return the old date.
+      mutateListChat(
+        (pages) =>
+          pages &&
+          produce(pages, (draft) => {
+            for (const page of draft) {
+              const chat = page.data.find((c) => c.chatId === chatId);
+              if (chat) {
+                chat.updatedDate = `${Date.now()}`;
+                break;
+              }
+            }
+          }),
+        { revalidate: true }
+      );
       return true;
     } catch (e) {
       console.error(e);
@@ -1069,6 +1122,7 @@ const useChatState = create<{
     setForcedStop,
     createChatIfNotExist,
     addChunkToAssistantMessage,
+    moveAssistantTextToTrace,
     addMessageIdsToUnrecordedMessages,
     replaceMessages,
     setPredictedTitle,
@@ -1107,6 +1161,7 @@ const useChat = (id: string, chatId?: string) => {
     setForcedStop,
     createChatIfNotExist,
     addChunkToAssistantMessage,
+    moveAssistantTextToTrace,
     addMessageIdsToUnrecordedMessages,
     replaceMessages,
     setPredictedTitle,
@@ -1164,7 +1219,10 @@ const useChat = (id: string, chatId?: string) => {
     updateSystemContextByModel: () => {
       const modelId = getModelId(id);
       const prompter = getPrompter(modelId);
-      updateSystemContext(id, prompter.systemContext(id));
+      updateSystemContext(
+        id,
+        initialSystemContext(id, prompter.systemContext(id))
+      );
     },
     getCurrentSystemContext: () => {
       return getCurrentSystemContext(id);
@@ -1324,6 +1382,9 @@ const useChat = (id: string, chatId?: string) => {
       metadata?: Metadata
     ) => {
       addChunkToAssistantMessage(id, chunk, trace, model, metadata);
+    },
+    moveAssistantTextToTrace: (text: string, trace: string) => {
+      moveAssistantTextToTrace(id, text, trace);
     },
     addMessageIdsToUnrecordedMessages: () => {
       return addMessageIdsToUnrecordedMessages(id);

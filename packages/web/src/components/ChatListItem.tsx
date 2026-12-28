@@ -8,12 +8,15 @@ import React, {
 } from 'react';
 import { BaseProps } from '../@types/common';
 import { Link } from 'react-router-dom';
-import { PiCheck, PiPencilLine, PiTrash, PiX } from 'react-icons/pi';
+import { PiCheck, PiPushPinFill, PiX } from 'react-icons/pi';
 import ButtonIcon from './ButtonIcon';
+import ChatListItemMenu from './ChatListItemMenu';
 import { Chat } from 'generative-ai-use-cases';
 import { decomposeId } from '../utils/ChatUtils';
 import { getUseCaseIcon } from '../utils/UseCaseIconMap';
 import DialogConfirmDeleteChat from './DialogConfirmDeleteChat';
+import { useTranslation } from 'react-i18next';
+import { getChatActivityDate } from '../utils/chatHistoryGroup';
 
 type Props = BaseProps & {
   active: boolean;
@@ -22,7 +25,12 @@ type Props = BaseProps & {
   onDelete: (chatId: string) => Promise<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onUpdateTitle: (chatId: string, title: string) => Promise<any>;
+  /** Pin the chat to the top of the history, or unpin it. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onPin?: (chat: Chat, pinned: boolean) => Promise<any>;
   highlightWords: string[];
+  /** Short date shown at the right, e.g. "14:05" or "3/12". */
+  dateLabel?: string;
 };
 
 const ChatListItem: React.FC<Props> = (props) => {
@@ -31,6 +39,16 @@ const ChatListItem: React.FC<Props> = (props) => {
   const chatId = useMemo(() => {
     return decomposeId(props.chat.chatId) ?? '';
   }, [props.chat.chatId]);
+
+  // Full date and time of the last activity as a tooltip, in the UI language.
+  const { t, i18n } = useTranslation();
+  const activityDate = getChatActivityDate(props.chat);
+  const activeAt = useMemo(() => {
+    const date = new Date(Number(activityDate));
+    return isNaN(date.getTime())
+      ? undefined
+      : date.toLocaleString(i18n.resolvedLanguage);
+  }, [activityDate, i18n.resolvedLanguage]);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [tempTitle, setTempTitle] = useState('');
@@ -112,7 +130,8 @@ const ChatListItem: React.FC<Props> = (props) => {
           props.active && 'bg-aws-sky'
         }
           ${props.className}`}
-        to={`/chat/${chatId}`}>
+        to={`/chat/${chatId}`}
+        title={activeAt}>
         <div
           className={`flex h-8 max-h-5 w-full justify-start overflow-hidden`}>
           <div className="mr-2 ">{getUseCaseIcon(props.chat.usecase)}</div>
@@ -139,21 +158,31 @@ const ChatListItem: React.FC<Props> = (props) => {
             )}
           </div>
           <div className="flex">
+            {!props.active && !editing && props.chat.pinned && (
+              <PiPushPinFill
+                className="ml-1 shrink-0 text-xs leading-5 text-gray-400"
+                aria-label={t('chat.pinned')}
+              />
+            )}
+            {!props.active &&
+              !editing &&
+              !props.chat.pinned &&
+              props.dateLabel && (
+                <div className="ml-1 shrink-0 text-xs leading-5 text-gray-400">
+                  {props.dateLabel}
+                </div>
+              )}
             {props.active && !editing && (
-              <>
-                <ButtonIcon
-                  onClick={() => {
-                    setEditing(true);
-                  }}>
-                  <PiPencilLine />
-                </ButtonIcon>
-                <ButtonIcon
-                  onClick={() => {
-                    setOpenDialog(true);
-                  }}>
-                  <PiTrash />
-                </ButtonIcon>
-              </>
+              <ChatListItemMenu
+                pinned={!!props.chat.pinned}
+                onPin={
+                  props.onPin
+                    ? () => props.onPin?.(props.chat, !props.chat.pinned)
+                    : undefined
+                }
+                onRename={() => setEditing(true)}
+                onDelete={() => setOpenDialog(true)}
+              />
             )}
             {editing && (
               <>

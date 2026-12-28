@@ -12,7 +12,33 @@ import {
   UnrecordedMessage,
   UploadedFileType,
 } from 'generative-ai-use-cases';
+import { convertTextDocumentToUtf8 } from '@generative-ai-use-cases/common';
 
+/**
+ * Re-encode a text document in a legacy Japanese charset (Shift_JIS, EUC-JP) as
+ * UTF-8, the same way the Converse path does. Bedrock rejects EUC-JP documents
+ * and reads Shift_JIS ones as mojibake, and AgentCore passes the bytes to
+ * Bedrock unchanged. Other formats and UTF-8 come back as they were.
+ */
+const documentBytesAsUtf8 = (
+  base64Data: string,
+  format: string | undefined
+): string => {
+  if (!format) {
+    return base64Data;
+  }
+  const binary = atob(base64Data);
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const converted = convertTextDocumentToUtf8(bytes, format);
+  if (converted === bytes) {
+    return base64Data;
+  }
+  let out = '';
+  for (let i = 0; i < converted.length; i += 0x8000) {
+    out += String.fromCharCode(...converted.subarray(i, i + 0x8000));
+  }
+  return btoa(out);
+};
 /**
  * Convert GenU messages to Strands format
  */
@@ -95,16 +121,18 @@ const convertExtraDataToStrandsContentBlock = (
         },
       };
 
-    case 'file':
+    case 'file': {
+      const format = getDocumentFormatFromMimeType(data.source.mediaType);
       return {
         document: {
-          format: getDocumentFormatFromMimeType(data.source.mediaType),
+          format,
           name: data.name,
           source: {
-            bytes: base64Data,
+            bytes: documentBytesAsUtf8(base64Data, format),
           },
         },
       };
+    }
 
     case 'video':
       return {
@@ -256,7 +284,16 @@ const convertFileToStrandsContentBlock = async (
   base64Data: string
 ): Promise<StrandsContentBlock | null> => {
   const mimeType = file.type;
-  const fileName = file.name.replace(/[^a-zA-Z0-9\s\-()[\]]/g, 'X');
+  // \s must not be used here: it also matches U+3000 (ideographic space) and tabs,
+  // which Bedrock rejects. Consecutive spaces are rejected as well, and the name
+  // is capped at 200 characters. Leading and trailing spaces are trimmed.
+  const fileName =
+    file.name
+      .replace(/[^a-zA-Z0-9 \-()[\]]/g, 'X')
+      .replace(/ {2,}/g, ' ')
+      .trim()
+      .substring(0, 200)
+      .trimEnd() || 'file';
 
   // Determine file type based on MIME type
   if (mimeType.startsWith('image/')) {
@@ -279,16 +316,69 @@ const convertFileToStrandsContentBlock = async (
     };
   } else {
     // Treat as document
+    const format = getDocumentFormatFromMimeType(mimeType);
     return {
       document: {
-        format: getDocumentFormatFromMimeType(mimeType),
+        format,
         name: fileName,
         source: {
-          bytes: base64Data,
+          bytes: documentBytesAsUtf8(base64Data, format),
         },
       },
     };
   }
+};
+
+// DocumentBlock.name is at most 200 characters
+const MAX_DOCUMENT_NAME_LENGTH = 200;
+
+/**
+ * Give every document in a request a unique name.
+ *
+ * Bedrock rejects a request in which two documents share a name
+ * ("Messages can't contain duplicate document names"), and the check covers
+ * every message in the request. Two files with the same name, or two Japanese
+ * names of the same length (both become e.g. "XXXXXpdf"), would otherwise fail
+ * the turn. The first occurrence keeps its name, later ones get " (2)",
+ * " (3)" and so on, the same as the Converse path. Blocks are returned as
+ * copies, only the renamed documents change.
+ *
+ * Today the AgentCore path does not resend earlier attachments (the stored
+ * user message has no extraData, and convertToStrandsFormat is called without
+ * the base64 cache), so in practice only names within the prompt collide.
+ * Earlier messages are included so that the names stay unique if their
+ * attachments are sent again in the future.
+ */
+export const makeDocumentNamesUnique = (
+  messages: StrandsMessage[],
+  prompt: StrandsContentBlock[]
+): { messages: StrandsMessage[]; prompt: StrandsContentBlock[] } => {
+  const usedNames = new Set<string>();
+  const rename = (block: StrandsContentBlock): StrandsContentBlock => {
+    if (!('document' in block) || !block.document.name) {
+      return block;
+    }
+    const baseName = block.document.name;
+    let name = baseName;
+    for (let n = 2; usedNames.has(name); n++) {
+      const suffix = ` (${n})`;
+      name =
+        baseName
+          .substring(0, MAX_DOCUMENT_NAME_LENGTH - suffix.length)
+          .trimEnd() + suffix;
+    }
+    usedNames.add(name);
+    return name === baseName
+      ? block
+      : { ...block, document: { ...block.document, name } };
+  };
+  return {
+    messages: messages.map((message) => ({
+      ...message,
+      content: message.content.map(rename),
+    })),
+    prompt: prompt.map(rename),
+  };
 };
 
 /**
@@ -375,11 +465,23 @@ type ContentBlockType = 'text' | 'toolUse' | 'reasoning' | null;
 /**
  * Stateful stream processor for Strands events
  */
+export type StrandsProcessedEvent = {
+  text: string;
+  trace?: string;
+  metadata?: Metadata;
+  // Text already added to the answer that is a note before a tool call: it
+  // is moved from the end of the answer to the trace, ahead of `trace`
+  moveToTrace?: string;
+};
+
 export class StrandsStreamProcessor {
   private currentContentBlockType: ContentBlockType = null;
   private toolUseBuffer: string = '';
   private textBuffer: string = ''; // Text buffer for research agent
   private isResearchAgent: boolean = false; // Flag to identify research agent
+  // The text added to the answer since the latest tool call. When another
+  // call follows it, it was a note on the way, not the answer
+  private textSinceToolCall: string = '';
 
   /**
    * Set whether this is a research agent request
@@ -391,9 +493,15 @@ export class StrandsStreamProcessor {
   /**
    * Process a streaming event and return formatted content
    */
-  processEvent(
-    eventText: string
-  ): { text: string; trace?: string; metadata?: Metadata } | null {
+  processEvent(eventText: string): StrandsProcessedEvent | null {
+    const processed = this.processEventInner(eventText);
+    if (processed?.text && !this.isResearchAgent) {
+      this.textSinceToolCall += processed.text;
+    }
+    return processed;
+  }
+
+  private processEventInner(eventText: string): StrandsProcessedEvent | null {
     try {
       const parsedEvent = JSON.parse(eventText);
       const streamEvent = parsedEvent.event as StrandsStreamEvent;
@@ -421,7 +529,22 @@ export class StrandsStreamProcessor {
         } else if ('toolUse' in start && start.toolUse) {
           this.currentContentBlockType = 'toolUse';
           this.toolUseBuffer = '';
-          return { text: '', trace: `\`\`\`${start.toolUse.name}\n` };
+          const fence = `\`\`\`${start.toolUse.name}\n`;
+          // What the agent wrote before this call is a note on the way: put
+          // it in the trace now, so it stays before the call. The research
+          // agent's text is still buffered; another agent's has been added to
+          // the answer, and is moved out of it
+          if (this.isResearchAgent) {
+            const note = this.takeNote();
+            return { text: '', trace: note ? `${note}\n${fence}` : fence };
+          }
+          const moveToTrace = this.textSinceToolCall;
+          this.textSinceToolCall = '';
+          return {
+            text: '',
+            trace: fence,
+            ...(moveToTrace.trim() && { moveToTrace }),
+          };
         }
       }
 
@@ -569,11 +692,23 @@ export class StrandsStreamProcessor {
   }
 
   /**
+   * The research agent's buffered text, as a note for the trace. Text with a
+   * final report in it stays in the buffer, to be split when the block ends.
+   */
+  private takeNote(): string {
+    if (this.textBuffer.includes('<final_report>')) return '';
+    const note = this.textBuffer.trim();
+    this.textBuffer = '';
+    return note;
+  }
+
+  /**
    * Reset the processor state
    */
   reset(): void {
     this.currentContentBlockType = null;
     this.toolUseBuffer = '';
     this.textBuffer = '';
+    this.textSinceToolCall = '';
   }
 }

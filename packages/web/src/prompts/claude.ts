@@ -12,6 +12,7 @@ import {
   WebContentParams,
   DiagramParams,
   MeetingMinutesParams,
+  isSavedPromptStyle,
 } from './index';
 
 import {
@@ -79,9 +80,18 @@ Command[newtask command]
 If technical content contains these characters, rephrase or simplify the text.`;
 
 const systemContexts: { [key: string]: string } = {
+  // The Formatting section lists what the chat screen renders. It is part of
+  // the editable prompt, so a user can drop what they do not want (Mermaid, for
+  // example) or save a prompt without it. It is sent with every request.
   '/chat': `You are an AI assistant helping users in chat.
-When explaining processes, relationships, or structures, you can use Mermaid diagrams in code blocks (e.g., \`\`\`mermaid).
-Automatically detect the language of the user's request and think and answer in the same language.`,
+Automatically detect the language of the user's request and think and answer in the same language.
+
+## Formatting
+Your reply is rendered as GitHub-flavored Markdown. Use the following only when the user asks for it or when it makes the answer clearer than text alone:
+- Math: \\( ... \\) inline, and $$...$$ or \\[ ... \\] on their own lines (never a single $). Inside a table, write \\lvert ... \\rvert instead of |.
+- Diagrams: a \`\`\`mermaid code block. Put node labels in double quotes, e.g. A["label"].
+- Charts: a \`\`\`chart code block holding an Apache ECharts option as JSON (no functions).
+- Images: a \`\`\`svg code block holding a complete <svg> element.`,
   '/summarize': `You are an AI assistant that summarizes text. 
 I will give you summarization instructions in the first chat, and then you should improve the summary results in subsequent chats.
 Automatically detect the language of the user's request and think and answer in the same language.`,
@@ -303,6 +313,7 @@ ${params
 * If the question does not have specificity and cannot be answered, advise the user on how to ask the question.
 * Do not output any text other than the answer. The answer must be in text format, not JSON format. Do not include headings or titles.
 * Please note that your response will be rendered in Markdown. In particular, when including URLs directly, please add spaces before and after the URL.
+* Write math as \\( ... \\) inline, and $$...$$ or \\[ ... \\] on their own lines (never a single $). Inside a table, write \\lvert ... \\rvert instead of |.
 </Answer rules>
 `;
     }
@@ -611,10 +622,21 @@ Output only the selected chart type from the <Choice> list, with an exact match,
       );
   },
   meetingMinutesPrompt(params: MeetingMinutesParams): string {
-    if (params.style === 'custom' && params.customPrompt) {
-      return params.customPrompt;
+    // 'custom' and 'savedPrompt:*' styles use the user-provided prompt.
+    // When the prompt body is missing (e.g. still loading), fall back to
+    // the 'transcription' prompt explicitly rather than implicitly.
+    if (params.style === 'custom' || isSavedPromptStyle(params.style)) {
+      return (
+        params.customPrompt ||
+        this.meetingMinutesPrompt({ style: 'transcription' })
+      );
     }
 
+    // Exhaustive switch over built-in styles: every style selectable in
+    // the UI MUST have its own case here. A missing case is a compile
+    // error (see the `never` check in `default`), which prevents styles
+    // from silently falling back to the 'transcription' prompt
+    // (see https://github.com/aws-samples/generative-ai-use-cases/issues/1349).
     switch (params.style) {
       case 'summary':
         return `As a professional meeting facilitator, create a concise summary of the meeting focusing on:
@@ -706,8 +728,18 @@ ${MERMAID_SPECIAL_CHARS_WARNING}
 \`\`\``;
 
       case 'transcription':
-      default:
         return `As a professional translator, please correct filler words and misrecognition in received transcribed text. Please add paragraph breaks if you detect obvious topic changes, and if you find important statements related to the topic, please format them in bold style. For speakers, you must transcribe in received text language.`;
+
+      default: {
+        // Compile-time exhaustiveness check: adding a new style to
+        // MeetingMinutesParams['style'] without a case above is a type
+        // error. At runtime (should never happen), fall back explicitly.
+        const unhandledStyle: never = params.style;
+        console.error(
+          `Unhandled meeting minutes style: ${unhandledStyle}. Falling back to 'transcription'.`
+        );
+        return this.meetingMinutesPrompt({ style: 'transcription' });
+      }
     }
   },
 };
