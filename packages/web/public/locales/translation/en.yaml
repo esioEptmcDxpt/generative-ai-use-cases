@@ -1,3 +1,33 @@
+admin:
+  active_users: Active users
+  clear_filter: Show all users
+  cost: Cost
+  cost_note: 'Cost uses AWS list prices (on-demand, USD) for the Region each model is called in. Discounts, Savings Plans and free tiers are not reflected; see AWS Cost Explorer for actual charges.'
+  description: 'Token usage of every user, from the usage records GenU keeps. For detailed analysis, use CloudWatch Logs Insights on the Bedrock model invocation logs.'
+  download_csv: Download CSV
+  executions: Executions
+  filter_selected: 'Show totals for {{users}} selected'
+  filtered_to_users: 'Totals for {{users}} selected users'
+  last_active: Last active
+  last_n_days: 'Last {{days}} days'
+  load_failed: Could not load the usage.
+  model: Model
+  models_heading: By model
+  next: Next
+  no_price: No price
+  page_range: '{{from}}–{{to}} of {{total}}'
+  period: Period
+  previous: Previous
+  pricing_note: 'List prices as of {{date}}'
+  scope_note: Counts only the text generation GenU saves with chat messages. Agents (Bedrock Agents, AgentCore) and image or video generation are not included.
+  search_users: Search users
+  select_page: Select the users on this page
+  title: Admin
+  tokens: 'Tokens (input, output and cache)'
+  too_many_selected: 'Select up to {{max}} users'
+  unpriced_models: 'No list price, not included in the cost: {{models}}'
+  user: User
+  users_heading: By user
 agent:
   drop_files: Drop files to upload
   title: Agent Chat
@@ -20,6 +50,7 @@ agent_builder:
   arguments_placeholder: package-name arg1 arg2
   basic_information: Basic Information
   bedrock_agent_description: Pre-configured Bedrock Agent with specialized capabilities
+  both_panel: Both Panels
   chat: chat
   check_back_later_description: Check back later for new public agents
   clone: Clone
@@ -39,9 +70,13 @@ agent_builder:
   description_label: Description
   description_placeholder: Describe what your agent does...
   description_too_long: Description must be 500 characters or less
+  document_search: Document search
+  document_search_description: 'Lets this agent search the documents of the RAG chat (Knowledge Base) when a question needs them, with the same access as the user, and cite them.'
   edit_agent: Edit Agent
   editor: Editor
   enable_code_execution: Enabling code execution
+  enable_document_search: Enabling document search
+  enable_web_search: Enabling web search
   enter_agent_name: Enter the agent name
   enter_system_prompt: Enter a system prompt that defines the agent behavior
   enter_tags_comma_separated: Enter tags separated by commas
@@ -49,6 +84,8 @@ agent_builder:
   environment_variables: Environment Variables
   environment_variables_label: Environment Variables
   example_github: GitHub
+  expand_prompt: Expand
+  export: Export
   external: External
   external_agent_description: Pre-configured external agents with specialized capabilities
   external_agents: External Agents
@@ -60,9 +97,14 @@ agent_builder:
   failed_to_update_agent: Failed to update agent
   favorites: Favorites
   filter_by_tag: Filter by tag
+  generate_from_name_description: Generate with AI writes the system prompt from the name and the description.
+  generate_needs_name_description: Fill in the name and the description first, and Generate with AI writes the system prompt from them.
   generate_short: Generate
   generate_with_ai: Generate with AI
   generating_prompt: Generating system prompt...
+  import: Import
+  import_failed: Could not read that file as an agent definition
+  import_model_unavailable: 'The model in the file ({{modelId}}) is not available here, so the first available model was selected instead'
   loading_agent: Loading agent...
   mcp_server_configuration: MCP Server Configuration
   mcp_server_description: >-
@@ -86,6 +128,8 @@ agent_builder:
   overwrite_prompt_message: A system prompt already exists. Do you want to overwrite it with AI-generated prompt?
   overwrite_prompt_title: Overwrite System Prompt Confirmation
   preview: Preview
+  prompt_length: '{{lines}} lines, {{chars}} characters'
+  prompt_position: 'Line {{line}} of {{lines}}, {{chars}} characters'
   public: Public Agents
   public_sharing_description: >-
     Make this agent available on public agent directories and be discovered and
@@ -118,6 +162,8 @@ agent_builder:
   title: Agent Builder
   tool_settings: Tool Settings
   updated: Updated date
+  web_search: Web search
+  web_search_description: Allows this agent to search the web for current information. Queries are processed within AWS with no data sent to third-party search engines.
 agent_core:
   agent_list: Agent List
   description_label: Description
@@ -145,6 +191,12 @@ chart:
   zoom: Zoom chart
 chat:
   advanced_options: Advanced Options
+  context_gauge_critical: The conversation is almost at its limit.
+  context_gauge_help: "How much more this conversation can hold before it reaches the model's limit. Past messages and attachments are sent again with each message."
+  context_gauge_label: 'Conversation left: {{percent}}%'
+  context_gauge_new_chat: Start a new chat
+  context_gauge_warning: The conversation is getting long.
+  continue_output: Continue output
   create_link: Create Link
   create_link_message: >-
     By creating a link, you will share the conversation history with all users
@@ -159,12 +211,22 @@ chat:
   hint_cmd_enter: ⌘ + Enter to Submit
   hint_ctrl_enter: Ctrl + Enter to Submit
   history: History
+  history_last_30_days: Previous 30 days
+  history_last_7_days: Previous 7 days
+  history_pinned: Pinned
+  history_today: Today
+  history_yesterday: Yesterday
   initialize: Initialize
+  more_actions: More actions
   open_link: Open Link
+  pin: Pin
+  pinned: Pinned
   prompt_examples: Prompt Examples
+  rename: Rename
   save: Save
   saved_system_prompts: Saved System Prompts
   search_by_title: Search by title
+  set_default_system_prompt: Start new chats with this system prompt
   settings: Apply
   share: Share
   share_conversation: Share Conversation History
@@ -172,6 +234,8 @@ chat:
   show_system_prompt: Show system prompt
   system_prompt: System Prompt
   title: Chat
+  unpin: Unpin
+  unset_default_system_prompt: Stop starting new chats with this system prompt
   view_prompt_examples: View Prompt Examples
 claude:
   SIO:
@@ -229,6 +293,7 @@ common:
   collapse: Collapse
   colon: ':'
   complete: Complete
+  copy_table: Copy table
   create: Create
   default: Default
   delete: Delete
@@ -509,19 +574,39 @@ dialog:
     message: If you leave this page, your input will be lost. Are you sure you want to leave?
     title: Unsaved Changes
 drawer:
-  sub: 🚅ESIO ver.
+  add_to_sidebar: Add to sidebar
   ai_services: AI Services
   builder_mode: Builder Mode
+  collapse_sidebar: Collapse sidebar
   done: Done
+  edit_favorites: Choose the use cases shown in the sidebar
+  expand_sidebar: Expand sidebar
   generative_ai: Generative AI
+  mode_builder: Builder
+  remove_from_sidebar: Remove from sidebar
+  resize_sections: Resize the sections (drag; double-click to reset)
+  resize_sidebar: Resize sidebar
+  sub: 🚅ESIO ver.
   tools: Tools
   use_cases: Use Cases
 error:
   streamingError:
     ACCESS_DENIED: The selected model is not enabled. Please enable the model in the Amazon Bedrock console.
-    PAYLOAD_TOO_LARGE: The attached file is too large. Please reduce the file size or number of attachments and try again.
+    ATTACHMENTS_TOO_LARGE: The attachments in this conversation are too large to send together (about 22 MB in total). Files attached earlier are sent again with each message and count toward the limit. Remove or shrink the new attachment, or start a new chat.
+    ATTACHMENT_NOT_FOUND: An attached file could not be read. It may have been deleted. Start a new chat and attach the file again.
+    CONTEXT_TOO_LONG: The conversation or attachments are too long for the model. Reduce the attachment (fewer pages, rows or sheets) or start a new chat.
+    DEPENDENCY_FAILED: A resource called by the agent or knowledge base (such as an action group's Lambda function) failed. Check its configuration and logs, then try again.
+    DOCUMENT_TOO_LARGE: A document is too large to send. Split it or reduce its content and try again.
+    DUPLICATE_FILE_NAME: Two or more files in this conversation have the same name, including files attached earlier. Rename the file and attach it again, or start a new chat.
+    EMPTY_MESSAGE: The conversation contains an empty message and cannot be continued. Please start a new chat.
+    IMAGE_DIMENSIONS_TOO_LARGE: An image is too large in width or height. Each side must be 8,000 pixels or less (3,000 pixels when the conversation has many images, including ones attached earlier). Resize the image and attach it again, or start a new chat.
+    IMAGE_TOO_LARGE: An image is too large. Each image must be 3.75 MB or smaller.
+    INVALID_FILE_NAME: A file name cannot be used. Rename the file to a short name using only letters and numbers, then attach it again.
+    PAYLOAD_TOO_LARGE: The attachments are too large to send together. Files attached earlier in this conversation are sent again with each message and count toward the limit. Remove or shrink the new attachment, or start a new chat.
     THROTTLING: The server is currently experiencing high traffic. Please try again later.
+    TOO_MANY_DOCUMENTS: Too many documents are attached. Attachments earlier in this conversation also count. Attach fewer documents, or start a new chat.
     UNKNOWN_ERROR: An error occurred. Please try again or contact the administrator.
+    UNSUPPORTED_FILE_TYPE: This file type is not supported.
 feedback:
   additional_feedback: If you have any additional feedback, please enter it here. (optional)
   reason_error: Please select a reason.
@@ -534,6 +619,9 @@ feedback:
 files:
   error:
     fileCountExceeded: Please limit files to {{maxCount}} or fewer
+    fileCountExceededExceptPdf: Please limit documents other than PDFs to {{maxCount}} or fewer
+    fileCountExceededInChat: This chat already has {{previousCount}} documents attached earlier, and a chat can have up to {{maxCount}} documents. Attach fewer documents, or start a new chat.
+    fileCountExceededInChatExceptPdf: This chat already has {{previousCount}} documents other than PDFs attached earlier, and a chat can have up to {{maxCount}} documents other than PDFs. Attach fewer documents, or start a new chat.
     fileSizeExceeded: '{{fileName}} exceeds the maximum file size of {{maxSize}} MB.'
     imageCountExceeded: Please limit image files to {{maxCount}} or fewer
     invalidExtension: >-
@@ -660,8 +748,14 @@ image:
   load_error: '[Image error: {{error}}]'
 inputs:
   attachment: Attachment
+  model: Model
   reasoning: Extended thinking
   setting: Setting
+  voice_error_failed: Could not transcribe the recording. Please try again.
+  voice_error_micDenied: The microphone is not available. Allow microphone access in your browser.
+  voice_error_tooShort: The recording is too short. Please speak a little longer.
+  voice_input: Voice input
+  voice_stop: Stop recording and transcribe
 landing:
   alert:
     description: >-
@@ -891,10 +985,16 @@ language:
   th: Thai
   vi: Vietnamese
   zh: Chinese
+maintenance:
+  description: This environment is temporarily unavailable. Please try again later.
+  title: Under maintenance
+
 mcp_chat:
   loading_message: Connecting to MCP server. This may take some time. Please wait...
   title: MCP Chat
 meetingMinutes:
+  auto_detect_candidates: 'Auto-detect from: {{languages}}'
+  auto_detect_change: Change in Settings
   auto_generate: Auto Generate
   bidirectional: Bidirectional Translation
   both_panel: Both Panels
@@ -906,6 +1006,7 @@ meetingMinutes:
   diagram_options: Diagram Types to Generate
   diagram_sequence: Sequence Diagram (Relationships)
   diagram_timeline: Timeline (Deadlines & Schedule)
+  edit_in_writer: Edit in Writing
   frequency: Generation Frequency
   frequency_10min: Every 10 minutes
   frequency_1min: Every 1 minute
@@ -988,10 +1089,10 @@ navigation:
   promptOptimization: Prompt Optimization
   ragChat: SIO-AI
   search: search🔎
-  sub: 🚅ESIO ver.
   settings: Settings
   speechRecognition: Speech Recognition
   speechToSlides: Speech to Slides
+  sub: 🚅ESIO ver.
   summary: Summary
   textGeneration: Text Generation
   translation: Translation
@@ -1042,7 +1143,6 @@ rag:
       - Verify that the embeddingModelId specified in cdk.json is enabled in
       Amazon Bedrock ({{region}})
     retrieving: Retrieving reference documents from Knowledge Base...
-  searchresult: Search Results
   modelselect: AI Model Selection
   modelselectcan: You can select an AI model from the select box
   noDocuments: >-
@@ -1054,13 +1154,14 @@ rag:
     - Verify that the Amazon Kendra data source has been synced
 
     - Try changing the expression of your input,
-  notitledoc: Untitled Document
   no_settings_found: 'No settings found. You can add filters by customizing '
+  notitledoc: Untitled Document
   page: page
   please_refer: .
   ragcan: You can chat using the RAG (Retrieval Augmented Generation) method.
   recmodel: Recommended Model
   retrieving: Retrieving reference documents from Kendra...
+  searchresult: Search Results
   speed: Speed Type
   strong: Versatile Type
   title: SIO-AI (AI Document Search System)
@@ -1106,20 +1207,23 @@ setting:
     show_email: Show Email
     show_tools: Show Tools
     show_use_case_builder: Show Use Case Builder
-    stats: Statistics
+    show_voice_input: Show Voice Input
+    transcribe_languages: Auto-detect languages for speech recognition
+    transcribe_languages_help: 'Languages to choose from when the speech recognition language is set to "auto" (meeting minutes, voice input, file transcription). Choose 2 to 5. The more languages you choose, the more often short utterances are misidentified.'
     typing_animation: Typing Animation
     version: Version
     version_help: Referencing the version in package.json of generative-ai-use-cases
-  recent_updates: Recent Updates
+  release_notes: Release Notes
+  release_notes_unavailable: Release notes are not available for this version.
   signout: Sign Out
-  system: System settings
+  tabs:
+    account: Account
+    general: General
+    system: System
+    usage: Usage
   update:
-    message: >-
-      Updates are available on GitHub. If you want to use the latest features,
-      please pull the main branch of <0>generative-ai-use-cases</0> and
-      redeploy.
-  user: User settings
-  view_all_updates: View All Updates
+    message: 'Version {{version}} is available. Check the <0>release notes</0> and see <1>how to update</1>.'
+  view_all_release_notes: View All Release Notes
 shared:
   contact_admin: Please contact the administrator.
   error: Error
@@ -1163,11 +1267,14 @@ speechToSlides:
 stat:
   cache_read_tokens: Cache Read Tokens
   cache_write_tokens: Cache Write Tokens
+  daily_cost: Cost per day
   daily_token_usage: Daily Token Usage
+  estimated_cost_note: At AWS list prices; actual charges may differ
   input_tokens: Input Tokens
   last_7_days: Last 7 Days
   model_executions: Model Executions
   no_data_available: No data available
+  other_models: Other models
   output_tokens: Output Tokens
   title: Statistics
   usecase_distribution: Usecase Distribution
@@ -1187,7 +1294,23 @@ svg:
   show_code: Show Code
   show_preview: Show Preview
   svg_error: 'SVG output error: '
+trace_step:
+  current_time: Check the time
+  input: Input
+  other: 'Use {{tool}}'
+  prepare_tools: Get the tools ready
+  quoted: '“{{text}}”'
+  read_aws_docs: Read the AWS documentation
+  read_page: Read a page
+  run_code: Run code
+  running: Running
+  search_aws_docs: Search the AWS documentation
+  subagent: Ask a subagent
+  summary: 'Steps: {{count}}'
+  update_plan: Update the plan
+  web_search: Search the web
 transcribe:
+  audio_source_lost: Transcription stopped because the audio source is no longer available
   detailed_parameters: Detailed parameters
   direct_input: Direct Input
   direct_input_instruction: >-
@@ -1196,10 +1319,27 @@ transcribe:
   direct_input_placeholder: Please enter the source text for meeting minutes here...
   file_too_large: The file exceeds the size limit (2 GB). Please reduce the size, for example by converting it to an audio-only file.
   file_upload: File Upload
+  job_delete: Delete
+  job_delete_confirmation: 'Delete the transcription of {{fileName}}? The transcript is deleted too and cannot be restored.'
+  job_delete_error: Failed to delete the job
+  job_deleted: 'Deleted {{fileName}}'
+  job_expires: 'Kept until {{date}}'
+  job_list: Jobs
+  job_no_jobs: No transcription jobs
+  job_result_error: Failed to load the transcript
+  job_result_expired: The transcript has been deleted.
+  job_show_result: Show result
+  job_status_COMPLETED: Completed
+  job_status_FAILED: Failed
+  job_status_IN_PROGRESS: In progress
+  job_status_QUEUED: Queued
   max_speakers: Max Speakers
   max_speakers_help: Maximum number of speakers to recognize
   mic_input: Microphone Input
+  reconnect_failed: Transcription stopped because reconnection failed. Please start the transcription again
+  reconnecting: Transcription connection was interrupted. Reconnecting automatically
   result_placeholder: Speech recognition results will be displayed here
+  retention_notice: Audio is deleted when transcription ends. Results are kept until the job is deleted; a job with a retention period shows its date.
   screen_audio: Screen Audio
   screen_audio_error: Screen Audio Error
   screen_audio_notice: >-
@@ -1207,12 +1347,17 @@ transcribe:
     audio".<br/>For Mac: Select "Chrome Tab" and turn ON "Also share tab
     audio".<br/>Chrome and Edge work. Firefox does not work.
   select_input_method: Please select from microphone input or file upload
+  selected_files: '{{count}} file(s) selected'
   speaker_names: Speaker names (comma separated)
   speaker_recognition: Speaker recognition
-  start_recording: Start Recording
-  stop_recording: Stop Recording
+  start_bulk: 'Start transcription ({{count}})'
+  start_recording: Start Transcription
+  stop_recording: Stop Transcription
   supported_files: mp3, mp4, wav, flac, ogg, amr, webm, m4a files are available
   title: Speech Recognition
+  upload_error: Upload failed
+  upload_uploading: Uploading
+  upload_waiting: Waiting
   voice_transcription: Voice Transcription
 translate:
   additional_context: Additional context
@@ -1283,7 +1428,6 @@ useCaseBuilder:
       Summarize the article for OGP (the article preview displayed when sharing
       the article link). By properly setting the OGP, you can correctly convey
       the overview of the article when it is shared.
-  builderMode: Builder Mode
   cancel: Cancel
   create: Create
   createDescription: >-
@@ -1303,16 +1447,17 @@ useCaseBuilder:
   enterPromptTemplate: Please enter a prompt template
   enterTitle: Please enter a title
   error:
-    duplicate_select_options: '{{select:{{label}}}} contains duplicate options.'
-    empty_select_options: '{{select:{{label}}}} contains empty options.'
+    duplicate_select_options: '{{placeholder}} contains duplicate options.'
+    empty_select_options: '{{placeholder}} contains empty options.'
+    invalid_kb_filter: 'The filter of retrieveKnowledgeBase{{label}} is not valid: {{message}}'
     missing_kb_text_form: >-
-      Please include a form {{text{{label}}}} in the prompt template to input
+      Please include a form {{placeholder}} in the prompt template to input
       the search query for Knowledge Base.
     missing_select_options: >-
       No options are set for {{select}}. Please set it like
       {{select:label:option1,option2}}
     missing_text_form: >-
-      Please include a form {{text{{label}}}} in the prompt template to input
+      Please include a form {{placeholder}} in the prompt template to input
       the search query for Amazon Kendra.
     rag_kendra_not_enabled: >-
       {{retrieveKendra}} is specified in the prompt template, but RAG Chat
@@ -1443,6 +1588,10 @@ useCaseBuilder:
         {{text:Question}}
         </Question>
       title: Simple RAG
+    retrieveKnowledgeBaseFilterDescription: >-
+      Add metadata JSON after the label to search only the documents whose metadata matches (see the examples below). A value alone means equals; an object of operators compares. The operators are equals, notEquals, greaterThan, greaterThanOrEquals, lessThan, lessThanOrEquals, in, notIn, startsWith, stringContains and listContains. Documents must meet every condition, on top of the filters the administrator has set.
+    retrieveKnowledgeBaseFilterExample:
+      title: Examples of filtering by metadata
     selectPlaceholderDescription: |-
       You are a specialist with expertise in AWS services.
 
@@ -1515,6 +1664,7 @@ useCaseBuilder:
   modelNotFixedDescription: Users can select which model to use in this use case.
   myUseCases: My Use Cases
   noMyUseCases: No My Use Cases
+  noPublicUseCases: No public use cases yet.
   noUpdateContent: No updates available
   noUserInput: >-
     The use case is not accepting user input. Please add a placeholder to the
@@ -1531,6 +1681,8 @@ useCaseBuilder:
   promptTemplatePlaceholder: >-
     Enter a prompt template. For how to write prompt templates, please refer to
     "Help" or "Sample Collection".
+  publicUseCases: Public Use Cases
+  publicUseCasesDescription: Use cases that users have shared. Everyone who can sign in to this application can use them.
   recentlyUsed: Recently Used
   resultPlaceholder: Results will appear here
   returnToTop: Return to Top
@@ -1619,9 +1771,14 @@ videoAnalyzer:
 voiceChat:
   close: Close session
   default_system_prompt: You are an AI assistant.
+  gender:
+    feminine: Feminine-sounding
+    masculine: Masculine-sounding
   im_listening: I'm listening...
+  multilingual: Multilingual
   start: Start new session
   title: Voice Chat
+  voice: Voice
 webcontent:
   additional_context: Additional context
   additional_context_placeholder: You can enter additional points to consider (e.g., summarize)
@@ -1719,6 +1876,7 @@ writer:
   saved: Saved
   saving: Saving...
   system: System
+  table: Table
   textEditorDescription: >-
     This editor can be used as a normal text editor. It supports basic
     formatting such as bold, italic, lists, and headings. It also displays the

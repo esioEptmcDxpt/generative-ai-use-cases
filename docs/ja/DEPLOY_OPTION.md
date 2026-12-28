@@ -2,11 +2,9 @@
 
 ## 設定方法
 
-GenU は、parameter.ts もしくは AWS CDK の context で設定を変更します。
+GenU の設定は [packages/cdk/parameter.ts](/packages/cdk/parameter.ts) で行います。このページの設定例も parameter.ts で記載しています。
 
-**複数環境の設定を定義できるため、新規に構築する場合は parameter.ts での指定を推奨します。後方互換性のために context > parameter.ts の順でパラメータを取得するようになっています。**
-
-**Context を使う場合: CDK の context は '-c' でも指定できますが、その場合コードベースに変更が入らずフロントエンドのビルドが実施されないため、このアセットに関しては全ての設定は cdk.json の設定を変更することを推奨します。**
+**parameter.ts では複数環境の設定を定義でき、TypeScript の型チェックでパラメータ名や値の誤りに気づけます (cdk.json では、名前を間違えた項目は何もエラーにならず無視されます)。また、アップデート時に cdk.json がコンフリクトしにくくなります。`env` で指定した環境が parameter.ts に定義されている場合は parameter.ts の値だけが使われ、cdk.json のパラメータは使われません。すでに cdk.json で設定している場合の移行方法は [アップデート方法](./UPDATE.md#設定を-cdkjson-から-parameterts-に移す場合) を参照してください。**
 
 ### parameter.ts の値を変更する方法
 
@@ -61,17 +59,16 @@ npm run web:devw
 npm run web:devw --env=dev2
 ```
 
-### cdk.json の値を変更する方法
+### cdk.json で設定している既存の環境
 
-[packages/cdk/cdk.json](/packages/cdk/cdk.json) の context 以下の値を変更することで設定します。例えば、`"ragEnabled": true` と設定することで RAG チャットのユースケースを有効化できます。context の値を設定した後、以下のコマンドで再度デプロイすることで設定が反映されます。
-
-```bash
-npm run cdk:deploy
-```
+parameter.ts に環境が定義されていない場合は、これまでどおり [packages/cdk/cdk.json](/packages/cdk/cdk.json) の `context` からパラメータを読み込みます。パラメータの名前と値は parameter.ts と同じで、JSON で記述します (例: `"ragEnabled": true`)。parameter.ts への移行を推奨します ([アップデート方法](./UPDATE.md#設定を-cdkjson-から-parameterts-に移す場合) 参照)。
 
 ## ユースケースの設定
 
 ### RAG チャット (Amazon Kendra) ユースケースの有効化
+
+> [!IMPORTANT]
+> Amazon Kendra は 2026 年 6 月 30 日にメンテナンスモードへ移行し、2026 年 7 月 30 日以降は新規のお客様の受付を終了しています ([Amazon Kendra availability change](https://docs.aws.amazon.com/kendra/latest/dg/kendra-availability-change.html))。これから RAG チャットを構築する場合は、Knowledge Base 版の利用を推奨します。固定費を抑えたい場合は `ragKnowledgeBaseStorageType` に `s3vectors` を指定してください。
 
 `ragEnabled` に `true` を指定します。(デフォルトは `false`)
 
@@ -87,18 +84,6 @@ const envs: Record<string, Partial<StackInput>> = {
     kendraIndexLanguage: 'ja',
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "ragEnabled": true,
-    "kendraIndexLanguage": "ja"
-  }
-}
 ```
 
 変更後に `npm run cdk:deploy` で再度デプロイして反映させます。また、`/packages/cdk/rag-docs/docs` に保存されているデータが、自動で Kendra データソース用の S3 バケットにアップロードされます。(ただし `logs` から始まる名前のファイルは同期されませんので注意してください。)
@@ -134,18 +119,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "kendraIndexArn": "<Kendra Index ARN>",
-    "kendraDataSourceBucketName": "<Kendra S3 Data Source Bucket Name>"
-  }
-}
-```
-
 変更後に `npm run cdk:deploy` で再度デプロイして反映させます。
 
 `<Kendra Index ARN>` は以下のような形式です
@@ -169,6 +142,17 @@ arn:aws:kendra:ap-northeast-1:333333333333:index/77777777-3333-4444-aaaa-1111111
 
 - `opensearch`: OpenSearch Serverless を使用（従来動作）
 - `s3vectors`: Amazon S3 Vectors を使用（低コスト、固定費なし）
+- `managed`: Amazon Bedrock Managed Knowledge Base を使用（ベクトルストアを持たない。埋め込みと再ランクのモデルは Bedrock が管理）
+
+`managed` を選ぶと、ベクトルストア (OpenSearch Serverless / S3 Vectors) は作成されず、Bedrock がベクトルの保存・埋め込み・ハイブリッド検索・再ランクを行います ([Build a managed knowledge base](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html))。次の点に注意してください。
+
+- `embeddingModelId` は使われません。`ragKnowledgeBaseAdvancedParsing`・`ragKnowledgeBaseBinaryVector`・`ragKnowledgeBaseStandbyReplicas` を有効にするとデプロイ時にエラーになります (文書の解析は Managed Knowledge Base に組み込まれています)
+- メタデータフィルターでは `startsWith` と `stringContains` が使えません。RAG チャットのフィルターの選択肢にも表示されません。また、暗黙のフィルター (`implicitFilters`) は使われません
+- メタデータの値は文字列・数値・文字列のリストだけが使えます。真偽値 (`true` / `false`) を含むメタデータファイルの文書は取り込みに失敗します。サンプルの文書は真偽値の属性 (`is_public`) を除いて配置され、RAG チャットの真偽値のフィルターも表示されません
+- `rerankingModelId` を指定すると、組み込みの再ランクの代わりにそのモデルを使います
+- `ragKnowledgeBaseSyncSchedule: 'daily'` を指定すると、データソースが 1 日 1 回、自動で同期されます (時刻は AWS が空いている時間を選び、指定できません)。S3 に置いた文書の追加・変更・削除が、手で同期を始めなくても反映されます。既定は `'none'` (自動で同期しない) です
+- 使えるリージョンが限られます。`modelRegion` が [対応リージョン](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-managed-regions.html) である必要があります。なお、AWS GovCloud (US-West) では Bedrock が管理する埋め込みモデルが使えないため、この設定では作成できません
+- 種類の変更 (`opensearch` / `s3vectors` から `managed`、またはその逆) はナレッジベースの作り直しになり、取り込んだデータも作り直しになります
 
 **[parameter.ts](/packages/cdk/parameter.ts) を編集**
 
@@ -177,36 +161,16 @@ arn:aws:kendra:ap-northeast-1:333333333333:index/77777777-3333-4444-aaaa-1111111
 const envs: Record<string, Partial<StackInput>> = {
   dev: {
     ragKnowledgeBaseEnabled: true,
-    ragKnowledgeBaseStorageType: 'opensearch', // 'opensearch' or 's3vectors'
+    ragKnowledgeBaseStorageType: 'opensearch', // 'opensearch', 's3vectors' or 'managed'
     ragKnowledgeBaseId: 'XXXXXXXXXX',
     ragKnowledgeBaseStandbyReplicas: false,
     ragKnowledgeBaseAdvancedParsing: false,
     ragKnowledgeBaseAdvancedParsingModelId:
-      'anthropic.claude-3-sonnet-20240229-v1:0',
+      'global.anthropic.claude-sonnet-4-6',
     ragKnowledgeBaseBinaryVector: false,
     embeddingModelId: 'amazon.titan-embed-text-v2:0',
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "ragKnowledgeBaseEnabled": true,
-    "ragKnowledgeBaseStorageType": "opensearch", // "opensearch" or "s3vectors"
-    "ragKnowledgeBaseId": "XXXXXXXXXX",
-    "ragKnowledgeBaseStandbyReplicas": false,
-    "ragKnowledgeBaseAdvancedParsing": false,
-    "ragKnowledgeBaseAdvancedParsingModelId": "anthropic.claude-3-sonnet-20240229-v1:0",
-    "ragKnowledgeBaseBinaryVector": false,
-    "embeddingModelId": "amazon.titan-embed-text-v2:0",
-    "rerankingModelId": "amazon.rerank-v1:0",
-    "queryDecompositionEnabled": true
-  }
-}
 ```
 
 `ragKnowledgeBaseStandbyReplicas` は自動作成される OpenSearch Serverless の冗長化に関する値です。
@@ -254,9 +218,11 @@ npx -w packages/cdk cdk bootstrap --region us-east-1
 1. [Knowledge Base のコンソール画面](https://console.aws.amazon.com/bedrock/home#/knowledge-bases) を開く
 1. generative-ai-use-cases-jp をクリック
 1. s3-data-source を選択し、Sync をクリック
-1. web-crawler-data-source を選択し、Sync をクリック
 
-それぞれの Status が Available になれば完了です。S3 に保存されているファイルおよび Web Crawler で取得したウェブページが取り込まれ、Knowledge Base から検索できます。
+Status が Available になれば完了です。S3 に保存されているファイルが取り込まれ、Knowledge Base から検索できます。
+
+> [!NOTE]
+> 2026 年 9 月 30 日以降、customer-managed Knowledge Base では Web Crawler などのコネクタを新規作成できなくなったため、以前サンプルとして作成していた web-crawler-data-source は作成しません。詳細は [Web Crawler データソースのドキュメント](https://docs.aws.amazon.com/bedrock/latest/userguide/webcrawl-data-source-connector.html) を参照してください。
 
 > [!NOTE]
 > RAG チャット (Knowledge Base) の設定を有効後に、再度無効化する場合は、`ragKnowledgeBaseEnabled: false` にして再デプロイすれば RAG チャット (Knowledge Base) は無効化されますが、`RagKnowledgeBaseStack` 自体は残ります。マネージメントコンソールを開き、modelRegion の CloudFormation から `RagKnowledgeBaseStack` というスタックを削除することで完全に消去ができます。
@@ -267,9 +233,8 @@ npx -w packages/cdk cdk bootstrap --region us-east-1
 
 - `ragKnowledgeBaseAdvancedParsing` : `true` で Advanced Parsing を有効化
 - `ragKnowledgeBaseAdvancedParsingModelId` : 情報を抽出するときに利用するモデル ID を指定
-  - サポートしているモデル (2024/08 現在)
-    - `anthropic.claude-3-sonnet-20240229-v1:0`
-    - `anthropic.claude-3-haiku-20240307-v1:0`
+  - Claude・Amazon Nova・Llama 4 のビジョン対応モデルが利用できます（[Supported models and Regions for parsing](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-supported.html)）
+  - `modelRegion` で利用できるモデル ID か、`global.anthropic.claude-sonnet-4-6`（デフォルト）や `jp.anthropic.claude-sonnet-4-6` のようなクロスリージョン推論プロファイル ID を指定します。ドキュメントを特定の地域の外に出したくない場合は、地域を限定したプロファイル（`us.` / `eu.` / `jp.` など）を選んでください。
 
 **[parameter.ts](/packages/cdk/parameter.ts) を編集**
 
@@ -282,28 +247,11 @@ const envs: Record<string, Partial<StackInput>> = {
     ragKnowledgeBaseStandbyReplicas: false,
     ragKnowledgeBaseAdvancedParsing: true,
     ragKnowledgeBaseAdvancedParsingModelId:
-      'anthropic.claude-3-sonnet-20240229-v1:0',
+      'global.anthropic.claude-sonnet-4-6',
     ragKnowledgeBaseBinaryVector: false,
     embeddingModelId: 'amazon.titan-embed-text-v2:0',
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "ragKnowledgeBaseEnabled": true,
-    "ragKnowledgeBaseId": "XXXXXXXXXX",
-    "ragKnowledgeBaseStandbyReplicas": false,
-    "ragKnowledgeBaseAdvancedParsing": true,
-    "ragKnowledgeBaseAdvancedParsingModelId": "anthropic.claude-3-sonnet-20240229-v1:0",
-    "ragKnowledgeBaseBinaryVector": false,
-    "embeddingModelId": "amazon.titan-embed-text-v2:0"
-  }
-}
 ```
 
 #### チャンク戦略を変更
@@ -359,7 +307,7 @@ chunkingConfiguration: {
 
 RagKnowledgeBaseStack の削除に伴い、**RAG チャット用の S3 バケットや格納されている RAG 用のファイルが削除**されます。
 S3 バケット内にアップロードした RAG 用のファイルが存在する場合は、退避したあとに再度アップロードしてください。
-また、前述した手順に従い Data source (s3-data-source, web-crawler-data-source) を再度 Sync してください。
+また、前述した手順に従い Data source (s3-data-source) を再度 Sync してください。
 
 #### OpenSearch Service の Index をマネージメントコンソールで確認する方法
 
@@ -379,8 +327,8 @@ S3 バケット内にアップロードした RAG 用のファイルが存在す
 
 フィルターの設定は [packages/common/src/custom/rag-knowledge-base.ts](/packages/common/src/custom/rag-knowledge-base.ts) で行えます。必要に応じてカスタマイズしてご利用ください。
 
-- `dynamicFilters` : 動的にアプリケーション側でフィルタを作成して適用します。（例: ユーザーの部署などの属性に応じてフィルタを作成して適用する）現状 Claude Sonnet ３.5 のみ対応しています。（クォータによりスロットリングが発生することがあります）Cognito Group や SAML IdP の Group を Attribute にマッピングして利用することも可能です。（詳細は [Microsoft Entra ID と SAML 連携](./SAML_WITH_ENTRA_ID.md) を参照）
-- `implicitFilters` : 指定されている場合は LLM がユーザーの質問に応じて指定されたメタデータに対してフィルタを作成して適用します。 (例: ユーザーの質問に含まれる年をフィルターに指定して、その年のデータのみを検索する) 空配列の場合はフィルタは適用されません。
+- `dynamicFilters` : 動的にアプリケーション側でフィルタを作成して適用します。（例: ユーザーの部署などの属性に応じてフィルタを作成して適用する）Cognito Group や SAML IdP の Group を Attribute にマッピングして利用することも可能です。（詳細は [Microsoft Entra ID と SAML 連携](./SAML_WITH_ENTRA_ID.md) を参照）
+- `implicitFilters` : 指定されている場合は LLM がユーザーの質問に応じて指定されたメタデータに対してフィルタを作成して適用します。 (例: ユーザーの質問に含まれる年をフィルターに指定して、その年のデータのみを検索する) 空配列の場合はフィルタは適用されません。フィルタを作るモデルは `ragKnowledgeBaseImplicitFilterModelId` (デフォルトは `global.anthropic.claude-sonnet-5-5`) で指定します。`modelRegion` リージョンで有効化された Anthropic Claude のモデルを指定してください。`ragKnowledgeBaseId` で既存の Knowledge Base を使う場合は GenU が Knowledge Base のサービスロールを作らないため、推論プロファイルを指定するときはそのプロファイルへの `bedrock:GetInferenceProfile` をサービスロールに追加してください。（クォータによりスロットリングが発生することがあります）
 - `hiddenStaticExplicitFilters` : アプリケーションレベルで適用したいフィルタを適用します。（例: データの分類が秘密のデータは除外する）
 - `userDefinedExplicitFilters` : アプリケーションの UI にて表示されるフィルターを定義します。
 
@@ -413,17 +361,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agentEnabled": true
-  }
-}
-```
-
 #### エージェントの基盤モデルのカスタマイズ
 
 Code Interpreter および検索エージェントで使用する基盤モデルをカスタマイズできます。デフォルトでは `global.anthropic.claude-sonnet-4-6` が使用されます。
@@ -439,17 +376,6 @@ const envs: Record<string, Partial<StackInput>> = {
     agentFoundationModel: 'global.anthropic.claude-sonnet-4-6',
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agentFoundationModel": "global.anthropic.claude-sonnet-4-6"
-  }
-}
 ```
 
 #### 検索エージェントのデプロイ
@@ -480,20 +406,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agentEnabled": true,
-    "searchAgentEnabled": true,
-    "searchEngine": "Brave" or "Tavily",
-    "searchApiKey": "<検索エンジンの API キー>"
-  }
-}
-```
-
 変更後に `npm run cdk:deploy` で再度デプロイして反映させます。これにより、デフォルトの検索エンジン Agent がデプロイされます。
 
 > [!NOTE]
@@ -520,23 +432,6 @@ const envs: Record<string, Partial<StackInput>> = {
     ],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agents": [
-      {
-        "displayName": "MyCustomAgent",
-        "agentId": "XXXXXXXXX",
-        "aliasId": "YYYYYYYY"
-      }
-    ]
-  }
-}
 ```
 
 また、`packages/cdk/lib/construct/agent.ts` を改修し新たな Agent を定義することも可能です。CDK に定義した Agent を利用する場合は `agentEnabled: true` にしてください。
@@ -574,24 +469,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agentEnabled": true,
-    "agents": [
-      {
-        "displayName": "Knowledge Base",
-        "agentId": "XXXXXXXXX",
-        "aliasId": "YYYYYYYY"
-      }
-    ]
-  }
-}
-```
-
 #### Agent をインライン表示にする
 
 Agent は、デフォルトでは「Agent チャット」というユースケースの中から Agent を選択する方式で利用できます。インライン表示のオプションを有効にすると、「Agent チャット」というユースケースは表示されなくなり、利用可能な全ての Agent が他のユースケースと同じように表示されるようになります。有効な Agent が存在する状態で、`inlineAgents` を `true` に設定してください。
@@ -607,24 +484,13 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "inlineAgents": true
-  }
-}
-```
-
 ### リサーチエージェントユースケースの有効化
 
 リサーチエージェントは、Web 検索や AWS ドキュメント検索を活用した高度なリサーチ機能を提供します。
 
 #### 前提条件
 
-- **Brave Search API キー（必須）**: AWS Marketplace から取得
+- **Web 検索**: Brave Search API キー（AWS Marketplace から取得）、または API キー不要の AgentCore Web Search Tool（`researchAgentWebSearchEnabled: true`）
 - **Tavily API キー（オプション）**: 追加の検索機能を利用する場合
 
 > [!TIP]
@@ -638,6 +504,8 @@ const envs: Record<string, Partial<StackInput>> = {
     researchAgentEnabled: true,
     researchAgentBraveApiKey: 'YOUR_BRAVE_API_KEY',
     researchAgentTavilyApiKey: '', // オプション
+    researchAgentWebSearchEnabled: true, // オプション
+    researchAgentWebSearchExcludeDomains: ['example.com'], // オプション
   },
 };
 ```
@@ -645,25 +513,18 @@ const envs: Record<string, Partial<StackInput>> = {
 **設定パラメータの説明**:
 
 - `researchAgentEnabled`: リサーチエージェント機能を有効化（Web UI表示 + Bedrock AgentCore Runtime作成）
+- `researchAgentWebSearchEnabled`: Amazon Bedrock AgentCore の Web Search Tool を使った Web 検索ツールを、Brave Search・Tavily に加えて利用可能にします。API キーは不要で、検索クエリは AWS 内で処理されます
+- `researchAgentWebSearchExcludeDomains`: Web 検索の結果から除外するドメイン。すべての検索に必ず適用され、エージェントからは変更できません
 
-#### cdk.json での設定例
-
-```json
-{
-  "context": {
-    "researchAgentEnabled": true,
-    "researchAgentBraveApiKey": "YOUR_BRAVE_API_KEY",
-    "researchAgentTavilyApiKey": ""
-  }
-}
-```
+> [!NOTE]
+> Web Search Tool の対応リージョンと料金は、[エージェントビルダーの Web 検索ツールの有効化](#web-検索ツールの有効化)と同じです。リサーチエージェントの Runtime を作るリージョンが対応リージョンである必要があります。
 
 詳細な手順については、[リサーチエージェントデプロイガイド](./DEPLOY_RESEARCH_USECASE.md)を参照してください。
 
 ### MCP チャットユースケースの有効化
 
 > [!WARNING]
-> MCP チャットユースケースは Deprecated ステータスになりました。MCP の活用には AgentCore ユースケースをご利用ください。MCP チャットユースケースは v6 で完全削除予定です。
+> MCP チャットユースケースは Deprecated ステータスになりました。MCP の活用には AgentCore ユースケースをご利用ください。
 
 [MCP (Model Context Protocol)](https://modelcontextprotocol.io/introduction) とは、LLM モデルと外部データやツールを繋ぐプロトコルです。
 GenU では [Strands Agents](https://strandsagents.com/latest/) を活用して MCP に準拠したツールを実行するチャットユースケースを用意しています。
@@ -677,17 +538,6 @@ const envs: Record<string, Partial<StackInput>> = {
     mcpEnabled: true,
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "mcpEnabled": true
-  }
-}
 ```
 
 利用する MCP サーバーは [packages/cdk/mcp-api/mcp.json](/packages/cdk/mcp-api/mcp.json) に定義されております。
@@ -742,36 +592,6 @@ const envs: Record<string, Partial<StackInput>> = {
     ],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "flows": [
-      {
-        "flowId": "XXXXXXXXXX",
-        "aliasId": "YYYYYYYYYY",
-        "flowName": "WhatIsItFlow",
-        "description": "任意のキーワードをウェブ検索して、説明を返すフローです。文字を入力してください"
-      },
-      {
-        "flowId": "ZZZZZZZZZZ",
-        "aliasId": "OOOOOOOOOO",
-        "flowName": "RecipeFlow",
-        "description": "与えられたJSONをもとに、レシピを作成します。\n{\"dish\": \"カレーライス\", \"people\": 3} のように入力してください。"
-      },
-      {
-        "flowId": "PPPPPPPPPP",
-        "aliasId": "QQQQQQQQQQQ",
-        "flowName": "TravelPlanFlow",
-        "description": "与えられた配列をもとに、旅行計画を作成します。\n[{\"place\": \"東京\", \"day\": 3}, {\"place\": \"大阪\", \"day\": 2}] のように入力してください。"
-      }
-    ]
-  }
-}
 ```
 
 ### AgentCore ユースケースの有効化
@@ -843,30 +663,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-
-{
-  "context": {
-    "createGenericAgentCoreRuntime": true,
-    "agentCoreRegion": "us-west-2",
-    "agentCoreGatewayArns": [
-      "arn:aws:bedrock-agentcore:us-west-2:<account>:gateway/<gateway-id>"
-    ],
-    "agentCoreExternalRuntimes": [
-      {
-        "name": "AgentCore1",
-        "display_name": "カスタマーサポートエージェント",
-        "description": "顧客からの問い合わせに対応するエージェントです。",
-        "arn": "arn:aws:bedrock-agentcore:us-west-2:<account>:runtime/agent-core1-xxxxxxxx"
-      }
-    ]
-  }
-}
-```
-
 > [!NOTE]
 > AgentCore ユースケースの設定を有効後に、再度無効化する場合は、`createGenericAgentCoreRuntime: false` にして再デプロイすればAgentCore ユースケースは無効化されますが、`AgentCoreStack` 自体は残ります。マネージメントコンソールを開き、`agentCoreRegion` の CloudFormation から `AgentCoreStack` というスタックを削除することで完全に消去ができます。
 
@@ -910,19 +706,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "createGenericAgentCoreRuntime": true,
-    "agentCoreVpcId": "vpc-xxxxxxxxx",
-    "agentCoreSubnetIds": ["subnet-xxxxxxxxx", "subnet-yyyyyyyyy"]
-  }
-}
-```
-
 > [!WARNING]
 > VPC モードを使用する場合、例えば PRIVATE から PUBLIC への変更により AgentCore Runtime 削除時にセキュリティグループが自動削除されません。AgentCore Runtime が作成する AWS マネージドな ENI がセキュリティグループを参照するため、CloudFormation では削除できません。AgentCore Runtime 削除後、マネージド ENI が自動削除されるまで待ってから、手動でセキュリティグループを削除してください。削除が必要なセキュリティグループ ID は CloudFormation の出力に表示されます。
 
@@ -940,6 +723,33 @@ AWS 外部のサービスにアクセスする場合、AgentCore Gateway を使�
 設定後、MCP 設定で `mcp-proxy-for-aws` を使用してエンドポイントを指定します。
 詳細は [mcp-proxy-for-aws のドキュメント](https://github.com/aws/mcp-proxy-for-aws)を参照してください。
 
+#### Web 検索ツールの有効化
+
+`agentBuilderWebSearchEnabled` を有効化すると、Amazon Bedrock AgentCore の Web Search Tool を利用した Web 検索ツールが追加され、ユーザーは Agent ごとに利用の有無を選択できます。
+API キーの設定は不要で、検索クエリは AWS 内で処理されます (ゼロデータエグレス)。
+
+Agent は AgentCore Web Search の API (`InvokeWebSearch`) を直接呼び出すため、Gateway などの追加のリソースは作成されません。Agent は検索ごとに、対象のドメインや公開日で結果を絞り込めます。
+
+`agentBuilderWebSearchExcludeDomains` を指定すると、検索結果から除外するドメインを設定できます。この設定はすべての検索に必ず適用され、Agent からは変更できません。
+除外は検索結果のページ単位で行われます。ほかのページの本文に書かれた URL や、モデルがもともと知っている URL が回答に含まれることは防げません。
+
+`agentBuilderWebSearchEnabled` が無効の場合、エージェントビルダーの画面に Web 検索の選択肢は表示されません。組織のポリシーで Web 検索を利用しない場合は、無効のままにしてください。
+
+閉域モード (`closedNetworkMode`) でも、AgentCore の VPC エンドポイント経由で利用できます。
+
+> [!NOTE]
+> Web Search Tool は一部のリージョンでのみ利用可能です。`agentCoreRegion` (未指定の場合は `modelRegion`) が対応リージョンである必要があります。対応リージョンは [Web Search Tool のドキュメント](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-connector-web-search-tool.html)を参照してください (2026年11月時点: 東京、バージニア北部、オハイオ、オレゴン、シドニー、アイルランド)。
+
+> [!NOTE]
+> Web Search は検索クエリ数に応じた課金が発生します。料金は [Amazon Bedrock AgentCore の料金ページ](https://aws.amazon.com/bedrock/agentcore/pricing/)を参照してください。
+
+> [!IMPORTANT]
+> Web Search の利用規約により、検索結果を利用した出力をエンドユーザーに表示する場合は、各結果に付随する**出典とリンクを保持して表示する必要があります**。詳細は [Acceptable use](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-connector-web-search-tool.html) を参照してください。
+> この要件を満たすため、Web 検索を有効にした Agent には出典を Markdown リンク形式で明記するよう指示するシステムプロンプトが自動的に付与されます。ユーザーが入力したシステムプロンプトはそのまま保持されます。
+
+> [!NOTE]
+> `tavily-search` などの検索系 MCP を併用する場合、どちらのツールを使うかは Agent が判断します。用途に応じた使い分けを明示したい場合は、システムプロンプトに記載してください (例: 機密性の高いクエリは Web Search、詳細な調査は Tavily)。
+
 **[parameter.ts](/packages/cdk/parameter.ts) を編集**
 
 ```typescript
@@ -955,21 +765,13 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
+#### 社内文書の検索ツール
 
-```json
-// cdk.json
+`agentBuilderEnabled` と `ragKnowledgeBaseEnabled` の両方を有効にすると、エージェントの設定に「社内文書の検索を有効にする」が表示されます。有効にしたエージェントは、質問に必要なときだけ RAG チャット (Knowledge Base) の文書を検索し、出典を Markdown のリンクで示して答えます。追加の設定はありません。
 
-{
-  "context": {
-    "agentBuilderEnabled": true,
-    "agentCoreRegion": "us-west-2",
-    "agentCoreGatewayArns": [
-      "arn:aws:bedrock-agentcore:us-west-2:<account>:gateway/<gateway-id>"
-    ]
-  }
-}
-```
+- 検索は GenU の Lambda 関数が行い、RAG チャットと同じ絞り込み (`hiddenStaticExplicitFilters` と、利用者の ID トークンから作る絞り込み) が必ず掛かります。エージェントが検索できる文書は、そのエージェントを使っている利用者が RAG チャットで見られる範囲と同じです。公開されたエージェントを別の利用者が使った場合も、使っている利用者の範囲で検索します
+- AgentCore Runtime は、利用者の ID トークンを付けてこの関数を呼びます。Runtime には Knowledge Base を直接検索する権限はありません
+- 引用のリンクは RAG チャットと同じ形で、押すと文書を開けます
 
 ### 音声チャットユースケースの有効化
 
@@ -1005,10 +807,13 @@ const envs: Record<string, Partial<StackInput>> = {
 "anthropic.claude-3-opus-20240229-v1:0",
 "anthropic.claude-3-sonnet-20240229-v1:0",
 "anthropic.claude-3-haiku-20240307-v1:0",
+"global.anthropic.claude-opus-5-5",
 "global.anthropic.claude-opus-5",
+"global.anthropic.claude-haiku-5-5",
 "global.anthropic.claude-opus-4-8",
 "global.anthropic.claude-opus-4-7",
 "global.anthropic.claude-opus-4-6-v1",
+"global.anthropic.claude-sonnet-5-5",
 "global.anthropic.claude-sonnet-5",
 "global.anthropic.claude-fable-5",
 "global.anthropic.claude-sonnet-4-6",
@@ -1016,10 +821,13 @@ const envs: Record<string, Partial<StackInput>> = {
 "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
 "global.anthropic.claude-haiku-4-5-20251001-v1:0",
 "global.anthropic.claude-sonnet-4-20250514-v1:0",
+"us.anthropic.claude-opus-5-5",
 "us.anthropic.claude-opus-5",
+"us.anthropic.claude-haiku-5-5",
 "us.anthropic.claude-opus-4-8",
 "us.anthropic.claude-opus-4-7",
 "us.anthropic.claude-opus-4-6-v1",
+"us.anthropic.claude-sonnet-5-5",
 "us.anthropic.claude-sonnet-5",
 "us.anthropic.claude-sonnet-4-6",
 "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
@@ -1032,7 +840,9 @@ const envs: Record<string, Partial<StackInput>> = {
 "us.anthropic.claude-3-opus-20240229-v1:0",
 "us.anthropic.claude-3-sonnet-20240229-v1:0",
 "us.anthropic.claude-3-haiku-20240307-v1:0",
+"eu.anthropic.claude-opus-5-5",
 "eu.anthropic.claude-opus-5",
+"eu.anthropic.claude-haiku-5-5",
 "eu.anthropic.claude-opus-4-8",
 "eu.anthropic.claude-opus-4-7",
 "eu.anthropic.claude-opus-4-6-v1",
@@ -1050,6 +860,8 @@ const envs: Record<string, Partial<StackInput>> = {
 "apac.anthropic.claude-3-sonnet-20240229-v1:0",
 "apac.anthropic.claude-3-5-sonnet-20240620-v1:0",
 "apac.anthropic.claude-3-5-sonnet-20241022-v2:0",
+"jp.anthropic.claude-opus-5-5",
+"jp.anthropic.claude-haiku-5-5",
 "jp.anthropic.claude-opus-4-8",
 "jp.anthropic.claude-opus-4-7",
 "jp.anthropic.claude-sonnet-4-5-20250929-v1:0",
@@ -1074,6 +886,22 @@ const envs: Record<string, Partial<StackInput>> = {
 "apac.amazon.nova-lite-v1:0",
 "jp.amazon.nova-2-lite-v1:0",
 "global.amazon.nova-2-lite-v1:0",
+"global.openai.gpt-6.1-sol",
+"us.openai.gpt-6.1-sol",
+"global.openai.gpt-6.1-terra",
+"us.openai.gpt-6.1-terra",
+"global.openai.gpt-6-sol",
+"us.openai.gpt-6-sol",
+"global.openai.gpt-6-luna",
+"us.openai.gpt-6-luna",
+"global.openai.gpt-6-astra",
+"us.openai.gpt-6-astra",
+"global.openai.gpt-5.6-sol",
+"us.openai.gpt-5.6-sol",
+"global.openai.gpt-5.6-luna",
+"us.openai.gpt-5.6-luna",
+"global.openai.gpt-5.6-terra",
+"us.openai.gpt-5.6-terra",
 "google.gemma-3-4b-it",
 "google.gemma-3-12b-it",
 "google.gemma-3-27b-it",
@@ -1092,17 +920,6 @@ const envs: Record<string, Partial<StackInput>> = {
     modelIds: ['anthropic.claude-3-sonnet-20240229-v1:0'],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelIds": ["anthropic.claude-3-sonnet-20240229-v1:0"]
-  }
-}
 ```
 
 ### プロンプト最適化ツールの有効化
@@ -1144,30 +961,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "hiddenUseCases": {
-      "generate": true,
-      "summarize": true,
-      "writer": true,
-      "translate": true,
-      "webContent": true,
-      "image": true,
-      "video": true,
-      "videoAnalyzer": true,
-      "diagram": true,
-      "meetingMinutes": true,
-      "speechToSlides": true,
-      "voiceChat": true
-    }
-  }
-}
-```
-
 ## ユースケースビルダーの設定
 
 ユースケースビルダーはデフォルトで有効化されており、デプロイ後画面上に表示される「ビルダーモード」という項目から利用できます。ユースケースビルダーを無効化する場合は、パラメータの `useCaseBuilderEnabled` に `false` を指定します。(デフォルトは `true`)
@@ -1183,17 +976,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "useCaseBuilderEnabled": false
-  }
-}
-```
-
 ## Amazon Bedrock のモデルを変更する
 
 `parameter.ts` もしくは `cdk.json` の `modelRegion`, `modelIds`, `imageGenerationModelIds`, `videoGenerationModelIds`, `speechToSpeechModelIds` でモデルとモデルのリージョンを指定します。`modelIds` と `imageGenerationModelIds` と `videoGenerationModelIds` と `speechToSpeechModelIds` は指定したリージョンで利用できるモデルの中から利用したいモデルのリストで指定してください。AWS ドキュメントに、[モデルの一覧](https://docs.aws.amazon.com/bedrock/latest/userguide/model-ids.html)と[リージョン別のモデルサポート一覧](https://docs.aws.amazon.com/bedrock/latest/userguide/models-regions.html)があります。
@@ -1202,128 +984,132 @@ const envs: Record<string, Partial<StackInput>> = {
 
 (例) `modelRegion` が `us-east-1` の場合、`us.anthropic.claude-3-5-sonnet-20240620-v1:0` は OK だが、`eu.anthropic.claude-3-5-sonnet-20240620-v1:0` は NG です。
 
-このソリューションが対応しているテキスト生成モデルは以下です。
+このソリューションが対応しているテキスト生成モデルは以下です。`{global|us|eu}.モデル名` は、`global.モデル名`、`us.モデル名`、`eu.モデル名` をそれぞれ別のモデル ID として指定できることを表します（設定には `{}` を含めず、1 つずつ指定してください）。提供終了済み、または終了予定のモデルも含まれます（[提供終了（EOL）のモデル](#提供終了eolのモデル)）。
+
+<!-- supported-text-models: generated from modelMetadata, checked by packages/cdk/test/docs/supported-models.test.ts -->
 
 ```
 "anthropic.claude-3-5-sonnet-20241022-v2:0",
+"{us|apac}.anthropic.claude-3-5-sonnet-20241022-v2:0",
 "anthropic.claude-3-5-haiku-20241022-v1:0",
+"us.anthropic.claude-3-5-haiku-20241022-v1:0",
 "anthropic.claude-3-5-sonnet-20240620-v1:0",
+"{us|eu|apac}.anthropic.claude-3-5-sonnet-20240620-v1:0",
 "anthropic.claude-3-opus-20240229-v1:0",
+"us.anthropic.claude-3-opus-20240229-v1:0",
 "anthropic.claude-3-sonnet-20240229-v1:0",
+"{us|eu|apac}.anthropic.claude-3-sonnet-20240229-v1:0",
 "anthropic.claude-3-haiku-20240307-v1:0",
-"global.anthropic.claude-opus-5",
-"global.anthropic.claude-opus-4-8",
-"global.anthropic.claude-opus-4-7",
-"global.anthropic.claude-opus-4-6-v1",
-"global.anthropic.claude-sonnet-5",
-"global.anthropic.claude-fable-5",
-"global.anthropic.claude-sonnet-4-6",
-"global.anthropic.claude-opus-4-5-20251101-v1:0",
-"global.anthropic.claude-sonnet-4-5-20250929-v1:0",
-"global.anthropic.claude-sonnet-4-20250514-v1:0",
-"us.anthropic.claude-opus-5",
-"us.anthropic.claude-opus-4-8",
-"us.anthropic.claude-opus-4-7",
-"us.anthropic.claude-opus-4-6-v1",
-"us.anthropic.claude-sonnet-5",
-"us.anthropic.claude-sonnet-4-6",
+"{us|eu|apac}.anthropic.claude-3-haiku-20240307-v1:0",
+"{us|global}.anthropic.claude-opus-4-5-20251101-v1:0",
 "us.anthropic.claude-opus-4-1-20250805-v1:0",
 "us.anthropic.claude-opus-4-20250514-v1:0",
-"us.anthropic.claude-sonnet-4-20250514-v1:0",
-"us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-"us.anthropic.claude-3-5-sonnet-20241022-v2:0",
-"us.anthropic.claude-3-5-haiku-20241022-v1:0",
-"us.anthropic.claude-3-5-sonnet-20240620-v1:0",
-"us.anthropic.claude-3-opus-20240229-v1:0",
-"us.anthropic.claude-3-sonnet-20240229-v1:0",
-"us.anthropic.claude-3-haiku-20240307-v1:0",
-"au.anthropic.claude-opus-4-6-v1",
-"au.anthropic.claude-sonnet-4-6",
-"eu.anthropic.claude-opus-5",
-"eu.anthropic.claude-opus-4-8",
-"eu.anthropic.claude-opus-4-7",
-"eu.anthropic.claude-opus-4-6-v1",
-"eu.anthropic.claude-sonnet-4-6",
-"eu.anthropic.claude-sonnet-4-20250514-v1:0",
-"eu.anthropic.claude-3-7-sonnet-20250219-v1:0",
-"eu.anthropic.claude-3-5-sonnet-20240620-v1:0",
-"eu.anthropic.claude-3-sonnet-20240229-v1:0",
-"eu.anthropic.claude-3-haiku-20240307-v1:0",
-"jp.anthropic.claude-opus-4-8",
-"jp.anthropic.claude-opus-4-7",
-"apac.anthropic.claude-sonnet-4-20250514-v1:0",
-"apac.anthropic.claude-3-7-sonnet-20250219-v1:0",
-"apac.anthropic.claude-3-haiku-20240307-v1:0",
-"apac.anthropic.claude-3-sonnet-20240229-v1:0",
-"apac.anthropic.claude-3-5-sonnet-20240620-v1:0",
-"apac.anthropic.claude-3-5-sonnet-20241022-v2:0",
-"deepseek.v3-v1:0",
-"us.deepseek.r1-v1:0",
-"qwen.qwen3-235b-a22b-2507-v1:0",
-"qwen.qwen3-32b-v1:0",
-"qwen.qwen3-coder-480b-a35b-v1:0",
-"qwen.qwen3-coder-30b-a3b-v1:0",
-"qwen.qwen3-next-80b-a3b",
-"qwen.qwen3-vl-235b-a22b",
-"us.writer.palmyra-x5-v1:0",
-"us.writer.palmyra-x4-v1:0",
+"{global|us}.anthropic.claude-opus-5-6",
+"{global|us|eu|au|jp}.anthropic.claude-opus-5-5",
+"{global|us|eu|au}.anthropic.claude-opus-5",
+"{global|us|eu|au|jp}.anthropic.claude-haiku-5-5",
+"{global|us|eu|jp}.anthropic.claude-opus-4-8",
+"{global|us|eu|jp}.anthropic.claude-opus-4-7",
+"{global|us|au|eu}.anthropic.claude-opus-4-6-v1",
+"{global|us}.anthropic.claude-sonnet-5-6",
+"{global|us}.anthropic.claude-sonnet-5-5",
+"{global|us}.anthropic.claude-sonnet-5",
+"global.anthropic.claude-fable-5",
+"{global|us}.anthropic.claude-fable-5-1",
+"{global|us}.anthropic.claude-fable-5-2",
+"{global|us|eu|au|jp}.anthropic.claude-sonnet-4-6",
+"{global|us|eu|jp}.anthropic.claude-sonnet-4-5-20250929-v1:0",
+"{global|us|eu|jp}.anthropic.claude-haiku-4-5-20251001-v1:0",
+"{global|us|eu|apac}.anthropic.claude-sonnet-4-20250514-v1:0",
+"{us|eu|apac}.anthropic.claude-3-7-sonnet-20250219-v1:0",
+"amazon.titan-text-express-v1",
 "amazon.titan-text-premier-v1:0",
+"amazon.nova-pro-v1:0",
+"{us|eu|apac}.amazon.nova-pro-v1:0",
+"amazon.nova-lite-v1:0",
+"{us|eu|apac}.amazon.nova-lite-v1:0",
+"amazon.nova-micro-v1:0",
+"{us|eu|apac}.amazon.nova-micro-v1:0",
+"us.amazon.nova-premier-v1:0",
+"{us|jp|global}.amazon.nova-2-lite-v1:0",
+"{global|us}.amazon.ergo-1.0",
+"meta.llama3-8b-instruct-v1:0",
+"meta.llama3-70b-instruct-v1:0",
+"meta.llama3-1-8b-instruct-v1:0",
+"meta.llama3-1-70b-instruct-v1:0",
+"meta.llama3-1-405b-instruct-v1:0",
+"us.meta.llama3-2-1b-instruct-v1:0",
+"us.meta.llama3-2-3b-instruct-v1:0",
+"us.meta.llama3-2-11b-instruct-v1:0",
+"us.meta.llama3-2-90b-instruct-v1:0",
+"us.meta.llama3-3-70b-instruct-v1:0",
 "us.meta.llama4-maverick-17b-instruct-v1:0",
 "us.meta.llama4-scout-17b-instruct-v1:0",
-"us.meta.llama3-3-70b-instruct-v1:0",
-"us.meta.llama3-2-90b-instruct-v1:0",
-"us.meta.llama3-2-11b-instruct-v1:0",
-"us.meta.llama3-2-3b-instruct-v1:0",
-"us.meta.llama3-2-1b-instruct-v1:0",
-"meta.llama3-1-405b-instruct-v1:0",
-"meta.llama3-1-70b-instruct-v1:0",
-"meta.llama3-1-8b-instruct-v1:0",
-"meta.llama3-70b-instruct-v1:0",
-"meta.llama3-8b-instruct-v1:0",
-"cohere.command-r-plus-v1:0",
-"cohere.command-r-v1:0",
-"mistral.mistral-large-2407-v1:0",
-"mistral.mistral-large-2402-v1:0",
-"mistral.mistral-small-2402-v1:0",
-"us.mistral.pixtral-large-2502-v1:0",
-"eu.mistral.pixtral-large-2502-v1:0",
-"mistral.mixtral-8x7b-instruct-v0:1",
 "mistral.mistral-7b-instruct-v0:2",
+"mistral.mixtral-8x7b-instruct-v0:1",
+"mistral.mistral-small-2402-v1:0",
+"mistral.mistral-large-2402-v1:0",
+"mistral.mistral-large-2407-v1:0",
+"{us|eu}.mistral.pixtral-large-2502-v1:0",
 "mistral.mistral-large-3-675b-instruct",
 "mistral.ministral-3-3b-instruct",
 "mistral.ministral-3-8b-instruct",
 "mistral.ministral-3-14b-instruct",
 "mistral.magistral-small-2509",
-"amazon.nova-pro-v1:0",
-"amazon.nova-lite-v1:0",
-"amazon.nova-micro-v1:0",
-"us.amazon.nova-premier-v1:0",
-"us.amazon.nova-pro-v1:0",
-"us.amazon.nova-lite-v1:0",
-"us.amazon.nova-micro-v1:0",
-"us.amazon.nova-2-lite-v1:0",
-"eu.amazon.nova-pro-v1:0",
-"eu.amazon.nova-lite-v1:0",
-"eu.amazon.nova-micro-v1:0",
-"apac.amazon.nova-pro-v1:0",
-"apac.amazon.nova-lite-v1:0",
-"apac.amazon.nova-micro-v1:0",
-"jp.amazon.nova-2-lite-v1:0",
-"global.amazon.nova-2-lite-v1:0",
+"cohere.command-r-v1:0",
+"cohere.command-r-plus-v1:0",
+"deepseek.v3-v1:0",
+"deepseek.v3.2",
+"us.deepseek.r1-v1:0",
+"qwen.qwen3-235b-a22b-2507-v1:0",
+"qwen.qwen3-32b-v1:0",
+"qwen.qwen3-coder-480b-a35b-v1:0",
+"qwen.qwen3-coder-30b-a3b-v1:0",
+"qwen.qwen3-coder-next",
+"qwen.qwen3-next-80b-a3b",
+"qwen.qwen3-vl-235b-a22b",
+"us.writer.palmyra-x4-v1:0",
+"us.writer.palmyra-x5-v1:0",
+"writer.palmyra-vision-7b",
 "openai.gpt-oss-120b-1:0",
 "openai.gpt-oss-20b-1:0",
+"{global|us}.openai.gpt-6.1-sol",
+"{global|us}.openai.gpt-6.1-terra",
+"{global|us}.openai.gpt-6-sol",
+"{global|us}.openai.gpt-6-luna",
+"{global|us}.openai.gpt-6-astra",
+"{global|us}.openai.gpt-5.6-sol",
+"{global|us}.openai.gpt-5.6-luna",
+"{global|us}.openai.gpt-5.6-terra",
+"{global|us}.openai.gpt-6.2-sol",
+"{global|us}.openai.gpt-6.2-astra",
+"{global|us}.openai.gpt-6.3-astra",
+"{global|us}.openai.gpt-5.5",
+"{global|us}.openai.gpt-5.4",
+"{global|us}.xai.grok-4.7",
+"{global|us}.xai.grok-4.6",
+"{global|us}.zai.glm-5.4",
+"zai.glm-5",
 "google.gemma-3-4b-it",
 "google.gemma-3-12b-it",
 "google.gemma-3-27b-it",
 "minimax.minimax-m2",
+"minimax.minimax-m2.5",
 "moonshot.kimi-k2-thinking",
+"moonshotai.kimi-k2.5",
+"{us|global}.moonshotai.kimi-k3",
+"{us|global}.moonshotai.kimi-k3.1",
 "nvidia.nemotron-nano-9b-v2",
 "nvidia.nemotron-nano-12b-v2",
+"nvidia.nemotron-nano-3-30b",
+"nvidia.nemotron-super-3-120b",
 ```
 
 このソリューションが対応している speech-to-speech モデルは以下です。
 
 ```
+amazon.nova-2-5-sonic
+amazon.nova-2-sonic-v1:0
 amazon.nova-sonic-v1:0
 ```
 
@@ -1347,7 +1133,20 @@ amazon.nova-sonic-v1:0
 "luma.ray-v2:0"
 ```
 
+> [!WARNING]
+> `amazon.nova-canvas-v1:0`、`amazon.nova-reel-v1:0`、`amazon.nova-reel-v1:1` は 2026-09-30 に EOL となり、全リージョンで呼び出せなくなりました。Titan Image Generator も現在は提供されていません。最新の状況は [Bedrock のモデルライフサイクル](https://docs.aws.amazon.com/bedrock/latest/userguide/model-lifecycle-legacy.html)を確認してください。
+>
+> そのため、デフォルトの画像生成モデルは us-west-2 の `stability.stable-image-core-v1:1` です。動画生成はデフォルトで無効です（`videoGenerationModelIds: []`）。動画生成を使う場合は、us-west-2 を CDK Bootstrap したうえで（`npx -w packages/cdk cdk bootstrap --region us-west-2`）、以下のように指定してください。
+>
+> ```json
+> "videoGenerationModelIds": [{ "modelId": "luma.ray-v2:0", "region": "us-west-2" }]
+> ```
+
 **指定したリージョンで指定したモデルが有効化されているかご確認ください。**
+
+### 提供終了（EOL）のモデル
+
+Amazon Bedrock で提供終了済み、または終了予定のモデルを指定すると、`cdk deploy` 時に警告が表示されます。デプロイは止まりません。警告に従って、モデルを置き換えるか削除してください。
 
 ### 複数のリージョンのモデルを同時に利用する
 
@@ -1370,113 +1169,28 @@ const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'ap-northeast-1',
     modelIds: [
-      {
-        modelId: 'us.anthropic.claude-3-7-sonnet-20250219-v1:0',
-        region: 'us-east-1',
-      },
-      'apac.anthropic.claude-3-5-sonnet-20241022-v2:0',
-      'anthropic.claude-3-5-sonnet-20240620-v1:0',
-      {
-        modelId: 'us.anthropic.claude-3-5-haiku-20241022-v1:0',
-        region: 'us-east-1',
-      },
+      'jp.anthropic.claude-sonnet-4-6',
+      'jp.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'jp.amazon.nova-2-lite-v1:0',
       'apac.amazon.nova-pro-v1:0',
       'apac.amazon.nova-lite-v1:0',
       'apac.amazon.nova-micro-v1:0',
-      { modelId: 'us.deepseek.r1-v1:0', region: 'us-east-1' },
-      { modelId: 'us.writer.palmyra-x5-v1:0', region: 'us-west-2' }
-      { modelId: 'us.meta.llama4-maverick-17b-instruct-v1:0', region: 'us-east-1' },
-      { modelId: 'us.meta.llama4-scout-17b-instruct-v1:0', region: 'us-east-1' },
-      { modelId: 'us.mistral.pixtral-large-2502-v1:0', region: 'us-east-1' },
+      { modelId: 'global.anthropic.claude-opus-4-8', region: 'us-east-1' },
+      { modelId: 'openai.gpt-oss-120b-1:0', region: 'us-east-1' },
+      { modelId: 'qwen.qwen3-235b-a22b-2507-v1:0', region: 'us-west-2' },
     ],
     imageGenerationModelIds: [
-      'amazon.nova-canvas-v1:0',
-      { modelId: 'stability.sd3-5-large-v1:0', region: 'us-west-2' },
       { modelId: 'stability.stable-image-core-v1:1', region: 'us-west-2' },
       { modelId: 'stability.stable-image-ultra-v1:1', region: 'us-west-2' },
     ],
     videoGenerationModelIds: [
-      'amazon.nova-reel-v1:0',
       { modelId: 'luma.ray-v2:0', region: 'us-west-2' },
     ],
     speechToSpeechModelIds: [
-      { modelId: 'amazon.nova-sonic-v1:0', region: 'us-east-1' },
+      { modelId: 'amazon.nova-2-5-sonic', region: 'us-east-1' },
     ],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-{
-  "context": {
-    "modelRegion": "ap-northeast-1",
-    "modelIds": [
-      {
-        "modelId": "us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-        "region": "us-east-1"
-      },
-      "apac.anthropic.claude-3-5-sonnet-20241022-v2:0",
-      "anthropic.claude-3-5-sonnet-20240620-v1:0",
-      {
-        "modelId": "us.anthropic.claude-3-5-haiku-20241022-v1:0",
-        "region": "us-east-1"
-      },
-      "apac.amazon.nova-pro-v1:0",
-      "apac.amazon.nova-lite-v1:0",
-      "apac.amazon.nova-micro-v1:0",
-      {
-        "modelId": "us.deepseek.r1-v1:0",
-        "region": "us-east-1"
-      },
-      {
-        "modelId": "us.writer.palmyra-x5-v1:0",
-        "region": "us-west-2"
-      },
-      {
-        "modelId": "us.meta.llama4-maverick-17b-instruct-v1:0",
-        "region": "us-east-1"
-      },
-      {
-        "modelId": "us.meta.llama4-scout-17b-instruct-v1:0",
-        "region": "us-east-1"
-      },
-      {
-        "modelId": "us.mistral.pixtral-large-2502-v1:0",
-        "region": "us-east-1"
-      }
-    ],
-    "imageGenerationModelIds": [
-      "amazon.nova-canvas-v1:0",
-      {
-        "modelId": "stability.sd3-5-large-v1:0",
-        "region": "us-west-2"
-      },
-      {
-        "modelId": "stability.stable-image-core-v1:1",
-        "region": "us-west-2"
-      },
-      {
-        "modelId": "stability.stable-image-ultra-v1:1",
-        "region": "us-west-2"
-      }
-    ],
-    "videoGenerationModelIds": [
-      "amazon.nova-reel-v1:0",
-      {
-        "modelId": "luma.ray-v2:0",
-        "region": "us-west-2"
-      }
-    ],
-    "speechToSpeechModelIds": [
-      {
-        "modelId": "amazon.nova-sonic-v1:0",
-        "region": "us-east-1"
-      }
-    ]
-  }
-}
 ```
 
 ### us-east-1 (バージニア) の Amazon Bedrock のモデルを利用する例
@@ -1489,62 +1203,22 @@ const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'us-east-1',
     modelIds: [
-      'anthropic.claude-3-5-sonnet-20240620-v1:0',
-      'anthropic.claude-3-sonnet-20240229-v1:0',
-      'anthropic.claude-3-haiku-20240307-v1:0',
+      'global.anthropic.claude-opus-4-8',
+      'global.anthropic.claude-sonnet-4-6',
+      'global.anthropic.claude-haiku-4-5-20251001-v1:0',
       'amazon.nova-pro-v1:0',
       'amazon.nova-lite-v1:0',
       'amazon.nova-micro-v1:0',
-      'amazon.titan-text-premier-v1:0',
-      'meta.llama3-70b-instruct-v1:0',
-      'meta.llama3-8b-instruct-v1:0',
-      'cohere.command-r-plus-v1:0',
-      'cohere.command-r-v1:0',
-      'mistral.mistral-large-2402-v1:0',
+      'openai.gpt-oss-120b-1:0',
+      'mistral.mistral-large-3-675b-instruct',
     ],
     imageGenerationModelIds: [
-      'amazon.nova-canvas-v1:0',
-      'amazon.titan-image-generator-v2:0',
-      'amazon.titan-image-generator-v1',
-      'stability.stable-diffusion-xl-v1',
+      // us-east-1 には画像生成モデルがないため、us-west-2 のモデルを指定します
+      { modelId: 'stability.stable-image-core-v1:1', region: 'us-west-2' },
     ],
-    videoGenerationModelIds: ['amazon.nova-reel-v1:1'],
-    speechToSpeechModelIds: ['amazon.nova-sonic-v1:0'],
+    speechToSpeechModelIds: ['amazon.nova-2-5-sonic'],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "us-east-1",
-    "modelIds": [
-      "anthropic.claude-3-5-sonnet-20240620-v1:0",
-      "anthropic.claude-3-sonnet-20240229-v1:0",
-      "anthropic.claude-3-haiku-20240307-v1:0",
-      "amazon.nova-pro-v1:0",
-      "amazon.nova-lite-v1:0",
-      "amazon.nova-micro-v1:0",
-      "amazon.titan-text-premier-v1:0",
-      "meta.llama3-70b-instruct-v1:0",
-      "meta.llama3-8b-instruct-v1:0",
-      "cohere.command-r-plus-v1:0",
-      "cohere.command-r-v1:0",
-      "mistral.mistral-large-2402-v1:0"
-    ],
-    "imageGenerationModelIds": [
-      "amazon.nova-canvas-v1:0",
-      "amazon.titan-image-generator-v2:0",
-      "amazon.titan-image-generator-v1",
-      "stability.stable-diffusion-xl-v1"
-    ],
-    "videoGenerationModelIds": ["amazon.nova-reel-v1:1"],
-    "speechToSpeechModelIds": ["amazon.nova-sonic-v1:0"]
-  }
-}
 ```
 
 ### us-west-2 (オレゴン) の Amazon Bedrock のモデルを利用する例
@@ -1557,60 +1231,21 @@ const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'us-west-2',
     modelIds: [
-      'anthropic.claude-3-5-sonnet-20241022-v2:0',
-      'anthropic.claude-3-5-haiku-20241022-v1:0',
-      'anthropic.claude-3-5-sonnet-20240620-v1:0',
-      'anthropic.claude-3-opus-20240229-v1:0',
-      'anthropic.claude-3-sonnet-20240229-v1:0',
-      'anthropic.claude-3-haiku-20240307-v1:0',
-      'meta.llama3-1-70b-instruct-v1:0',
-      'meta.llama3-1-8b-instruct-v1:0',
-      'cohere.command-r-plus-v1:0',
-      'cohere.command-r-v1:0',
-      'mistral.mistral-large-2407-v1:0',
+      'global.anthropic.claude-sonnet-4-6',
+      'global.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'amazon.nova-lite-v1:0',
+      'openai.gpt-oss-120b-1:0',
+      'mistral.mistral-large-3-675b-instruct',
+      'qwen.qwen3-235b-a22b-2507-v1:0',
     ],
     imageGenerationModelIds: [
-      'amazon.titan-image-generator-v2:0',
-      'amazon.titan-image-generator-v1',
-      'stability.sd3-5-large-v1:0',
       'stability.stable-image-core-v1:1',
       'stability.stable-image-ultra-v1:1',
-      'stability.stable-diffusion-xl-v1',
+      'stability.sd3-5-large-v1:0',
     ],
+    speechToSpeechModelIds: ['amazon.nova-2-5-sonic'],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "us-west-2",
-    "modelIds": [
-      "anthropic.claude-3-5-sonnet-20241022-v2:0",
-      "anthropic.claude-3-5-haiku-20241022-v1:0",
-      "anthropic.claude-3-5-sonnet-20240620-v1:0",
-      "anthropic.claude-3-opus-20240229-v1:0",
-      "anthropic.claude-3-sonnet-20240229-v1:0",
-      "anthropic.claude-3-haiku-20240307-v1:0",
-      "meta.llama3-1-70b-instruct-v1:0",
-      "meta.llama3-1-8b-instruct-v1:0",
-      "cohere.command-r-plus-v1:0",
-      "cohere.command-r-v1:0",
-      "mistral.mistral-large-2407-v1:0"
-    ],
-    "imageGenerationModelIds": [
-      "amazon.titan-image-generator-v2:0",
-      "amazon.titan-image-generator-v1",
-      "stability.sd3-5-large-v1:0"
-      "stability.stable-image-core-v1:1",
-      "stability.stable-image-ultra-v1:1",
-      "stability.stable-diffusion-xl-v1",
-    ],
-  }
-}
 ```
 
 ### cross-region inference が対応しているモデルで us(北部バージニアもしくはオレゴン) の Amazon Bedrock のモデルを利用する場合
@@ -1623,74 +1258,21 @@ const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'us-west-2',
     modelIds: [
-      "us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-      "us.anthropic.claude-3-5-haiku-20241022-v1:0",
-      "us.anthropic.claude-3-haiku-20240307-v1:0",
-      "us.deepseek.r1-v1:0",
-      "us.writer.palmyra-x5-v1:0",
-      "us.writer.palmyra-x4-v1:0",
-      "us.meta.llama4-maverick-17b-instruct-v1:0",
-      "us.meta.llama4-scout-17b-instruct-v1:0",
-      "us.meta.llama3-2-11b-instruct-v1:0",
-      "us.meta.llama3-2-3b-instruct-v1:0",
-      "us.meta.llama3-2-1b-instruct-v1:0",
-      "us.amazon.nova-premier-v1:0",
-      "us.amazon.nova-pro-v1:0",
-      "us.amazon.nova-lite-v1:0",
-      "us.amazon.nova-micro-v1:0",
-      "cohere.command-r-plus-v1:0",
-      "cohere.command-r-v1:0",
-      "mistral.mistral-large-2407-v1:0",
+      'us.anthropic.claude-opus-4-8',
+      'us.anthropic.claude-sonnet-4-6',
+      'us.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'us.amazon.nova-2-lite-v1:0',
+      'us.amazon.nova-pro-v1:0',
+      'us.amazon.nova-lite-v1:0',
+      'us.amazon.nova-micro-v1:0',
     ],
     imageGenerationModelIds: [
-      "amazon.titan-image-generator-v2:0",
-      "amazon.titan-image-generator-v1",
-      "stability.sd3-5-large-v1:0"
-      "stability.stable-image-core-v1:1",
-      "stability.stable-image-ultra-v1:1",
-      "stability.stable-diffusion-xl-v1",
+      'stability.stable-image-core-v1:1',
+      'stability.stable-image-ultra-v1:1',
     ],
+    speechToSpeechModelIds: ['amazon.nova-2-5-sonic'],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "us-west-2",
-    "modelIds": [
-      "us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-      "us.anthropic.claude-3-5-haiku-20241022-v1:0",
-      "us.anthropic.claude-3-haiku-20240307-v1:0",
-      "us.deepseek.r1-v1:0",
-      "us.writer.palmyra-x5-v1:0",
-      "us.writer.palmyra-x4-v1:0",
-      "us.meta.llama4-maverick-17b-instruct-v1:0",
-      "us.meta.llama4-scout-17b-instruct-v1:0",
-      "us.meta.llama3-2-11b-instruct-v1:0",
-      "us.meta.llama3-2-3b-instruct-v1:0",
-      "us.meta.llama3-2-1b-instruct-v1:0",
-      "us.amazon.nova-premier-v1:0",
-      "us.amazon.nova-pro-v1:0",
-      "us.amazon.nova-lite-v1:0",
-      "us.amazon.nova-micro-v1:0",
-      "cohere.command-r-plus-v1:0",
-      "cohere.command-r-v1:0",
-      "mistral.mistral-large-2407-v1:0"
-    ],
-    "imageGenerationModelIds": [
-      "amazon.titan-image-generator-v2:0",
-      "amazon.titan-image-generator-v1",
-      "stability.sd3-5-large-v1:0"
-      "stability.stable-image-core-v1:1",
-      "stability.stable-image-ultra-v1:1",
-      "stability.stable-diffusion-xl-v1",
-    ],
-  }
-}
 ```
 
 ### ap-northeast-1 (東京) の Amazon Bedrock のモデルを利用する例
@@ -1699,34 +1281,25 @@ const envs: Record<string, Partial<StackInput>> = {
 
 ```typescript
 // parameter.ts
-const envs: Record<string, StackInput> = {
+const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'ap-northeast-1',
     modelIds: [
-      'anthropic.claude-3-5-sonnet-20240620-v1:0',
-      'anthropic.claude-3-haiku-20240307-v1:0',
+      'jp.anthropic.claude-opus-4-8',
+      'jp.anthropic.claude-sonnet-4-6',
+      'jp.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'jp.amazon.nova-2-lite-v1:0',
+      'apac.amazon.nova-pro-v1:0',
+      'apac.amazon.nova-lite-v1:0',
+      'apac.amazon.nova-micro-v1:0',
     ],
-    imageGenerationModelIds: ['amazon.nova-canvas-v1:0'],
-    videoGenerationModelIds: ['amazon.nova-reel-v1:0'],
+    imageGenerationModelIds: [
+      // ap-northeast-1 には画像生成モデルがないため、us-west-2 のモデルを指定します
+      { modelId: 'stability.stable-image-core-v1:1', region: 'us-west-2' },
+    ],
+    speechToSpeechModelIds: ['amazon.nova-2-5-sonic'],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "ap-northeast-1",
-    "modelIds": [
-      "anthropic.claude-3-5-sonnet-20240620-v1:0",
-      "anthropic.claude-3-haiku-20240307-v1:0"
-    ],
-    "imageGenerationModelIds": ["amazon.nova-canvas-v1:0"],
-    "videoGenerationModelIds": ["amazon.nova-reel-v1:0"]
-  }
-}
 ```
 
 ## Amazon SageMaker のカスタムモデルを利用したい場合
@@ -1770,22 +1343,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "<SageMaker Endpoint Region>",
-    "endpointNames": [
-      "<SageMaker Endpoint Name>",
-      {
-        "modelIds": "<SageMaker Endpoint Name>",
-        "region": "<SageMaker Endpoint Region>"
-      }
-    ]
-  }
-}
-```
-
 ## ブランディングカスタマイズ
 
 ランディングページに表示されるロゴとタイトルをカスタマイズできます。
@@ -1820,6 +1377,13 @@ packages/web/src/assets/your-logo.svg
 
 ## セキュリティ関連設定
 
+### 会話履歴の復元（ポイントインタイムリカバリ）
+
+会話履歴の DynamoDB テーブル（チャット、メッセージ、保存したシステムプロンプト、共有リンク）では、ポイントインタイムリカバリ（PITR）が常に有効です。誤って削除・変更した会話履歴を、過去 35 日以内の任意の時点の状態に戻せます。設定は不要です。
+
+> [!NOTE]
+> 復元は新しいテーブルとして作られます（元のテーブルは上書きされません）。GenU は復元したテーブルに自動では切り替わらないため、必要な項目を元のテーブルに書き戻してください。手順は [Restoring a DynamoDB table to a point in time](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/PointInTimeRecovery.Tutorial.html) を参照してください。PITR はテーブルのサイズに応じた料金がかかります。
+
 ### セルフサインアップを無効化する
 
 `selfSignUpEnabled` に `false` を指定します。(デフォルトは `true`)
@@ -1833,17 +1397,6 @@ const envs: Record<string, Partial<StackInput>> = {
     selfSignUpEnabled: false,
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "selfSignUpEnabled": false
-  }
-}
 ```
 
 ### サインアップできるメールアドレスのドメインを制限する
@@ -1871,17 +1424,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "allowedSignUpEmailDomains": ["amazon.com"] // null から、許可ドメインを指定することで有効化
-  }
-}
-```
-
 - `amazon.com` か `amazon.jp` のどちらかのドメインのメールアドレスであればサインアップできるように設定する例
 
 **[parameter.ts](/packages/cdk/parameter.ts) を編集**
@@ -1895,16 +1437,29 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
+### ログインの有効期間を変更する
 
-```json
-// cdk.json
-{
-  "context": {
-    "allowedSignUpEmailDomains": ["amazon.com", "amazon.jp"] // null から、許可ドメインを指定することで有効化
-  }
-}
+`cognitoRefreshTokenValidityDays` に、一度ログインしてから再ログインが必要になるまでの日数を指定します（1〜3650、デフォルトは `null`）。`null` の場合は Cognito のデフォルトの 30 日です。
+
+ログイン中の画面は、Cognito のリフレッシュトークンで ID トークンを自動で更新して使い続けます。この日数はリフレッシュトークンの有効期間で、ログインした時点から数えます（使っても延びません）。異動や退職で利用をやめる人が、ログインし直さずに使い続けられる期間を短くできます。
+
+特定のユーザーをすぐに止めたい場合は、Cognito でユーザーを無効化し、[AdminUserGlobalSignOut](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminUserGlobalSignOut.html) でリフレッシュトークンを無効にします。発行済みの ID トークン（有効期間 1 日）は、期限まで使える場合があります。
+
+日数を短くしても、変更する前に発行されたリフレッシュトークンは元の期限（デフォルトでは 30 日）まで有効です。新しい日数は、変更した後にログインしたときから適用されます。すでにログインしているユーザーにもすぐ適用したい場合は、変更した後に AdminUserGlobalSignOut でサインアウトさせてください。
+
+**[parameter.ts](/packages/cdk/parameter.ts) を編集**
+
+```typescript
+// parameter.ts
+const envs: Record<string, Partial<StackInput>> = {
+  dev: {
+    cognitoRefreshTokenValidityDays: 1,
+  },
+};
 ```
+
+> [!NOTE]
+> 日数を短くすると、その日数ごとに再ログインが必要になります。たとえば `1` にすると、ログインから 24 時間後に、作業の途中でも再ログインを求められます。ブラウザ拡張機能も同じユーザープールクライアントを使う場合は同様です。
 
 ### AWS WAF による制限を有効化する
 
@@ -1922,18 +1477,6 @@ const envs: Record<string, Partial<StackInput>> = {
     allowedIpV6AddressRanges: ['2001:0db8::/32'],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "allowedIpV4AddressRanges": ["192.168.0.0/24"], // null から、許可 CIDR リストを指定することで有効化
-    "allowedIpV6AddressRanges": ["2001:0db8::/32"] // null から、許可 CIDR リストを指定することで有効化
-  }
-}
 ```
 
 #### 地理的制限
@@ -1954,22 +1497,20 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "allowedCountryCodes": ["JP"] // null から、許可国リストを指定することで有効化
-  }
-}
-```
-
 `allowedIpV4AddressRanges` あるいは `allowedIpV6AddressRanges` あるいは `allowedCountryCodes` のいずれかを指定して再度 `npm run cdk:deploy` を実行すると、WAF 用のスタックが us-east-1 にデプロイされます（AWS WAF V2 は CloudFront に使用する場合、us-east-1 のみしか現状対応していません）。us-east-1 で CDK を利用したことがない場合は、以下のコマンドを実行して、デプロイ前に Bootstrap を行ってください。
 
 ```bash
 npx -w packages/cdk cdk bootstrap --region us-east-1
 ```
+
+### API の呼び出しの記録（API Gateway のアクセスログ）
+
+GenU の API（API Gateway）への呼び出しは、常に CloudWatch Logs に記録され、1 年間保存されます。設定は不要です。
+
+1 回の呼び出しごとに、次の項目が JSON で 1 行記録されます: リクエスト ID、日時、ユーザー（Cognito の `sub`）、送信元 IP アドレス、User-Agent、HTTP メソッド、リソースのパス、パス、ステータスコード、レスポンスのサイズ、エラーメッセージ。
+
+> [!NOTE]
+> チャットなどの回答（ストリーミング）は API Gateway を通らず Lambda を直接呼ぶため、このログには残りません。モデルの呼び出しは[ユーザー別・ユースケース別に集計する](#ユーザー別ユースケース別に集計する)のタグでユーザーと結び付けられます。ログは GenU のスタックと一緒に作られ、スタックを削除すると削除されます。1 年より長く残す必要がある場合は、S3 などへエクスポートしてください。
 
 ### SAML 認証
 
@@ -1992,26 +1533,13 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "samlAuthEnabled": true,
-    "samlCognitoDomainName": "your-preferred-name.auth.ap-northeast-1.amazoncognito.com",
-    "samlCognitoFederatedIdentityProviderName": "EntraID"
-  }
-}
-```
-
 - samlAuthEnabled : `true` にすることで、SAML 専用の認証画面に切り替わります。Cognito user pools を利用した従来の認証機能は利用できなくなります。
 - samlCognitoDomainName : Cognito の App integration で設定する Cognito Domain 名を指定します。
 - samlCognitoFederatedIdentityProviderName : Cognito の Sign-in experience で設定する Identity Provider の名前を指定します。
 
 ### ガードレール
 
-Converse API を使う(=テキスト出力を行う生成 AI モデル)場合はガードレールを適用させることが可能です。設定するには `guardrailEnabled` を `true` に変更しデプロイしなおします。
+Converse API を使う(=テキスト出力を行う生成 AI モデル)場合はガードレールを適用させることが可能です。RAG チャット (Knowledge Base) の回答にも適用されます。設定するには `guardrailEnabled` を `true` に変更しデプロイしなおします。
 
 **[parameter.ts](/packages/cdk/parameter.ts) を編集**
 
@@ -2024,21 +1552,13 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "guardrailEnabled": true
-  }
-}
-```
-
 デフォルトで適用されるガードレールは機微情報フィルターで日本語での会話の中で効果があったものを適用しています。他にも単語フィルターのカスタム、機微情報フィルターの正規表現は機能することを確認しており、必要に応じて、`packages/cdk/lib/construct/guardrail.ts` を修正してください。詳細は[Guardrails for Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html)と[CfnGuardrail](https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_bedrock.CfnGuardrail.html)をご参照ください。
 
 > [!NOTE]
 > ガードレールの設定を有効後に、再度無効化する場合は、`guardrailEnabled: false` にして再デプロイすれば生成 AI を呼び出す際にガードレールは無効化されますが、ガードレール自体は残ります。マネージメントコンソールを開き、modelRegion の CloudFormation から `GuardrailStack` というスタックを削除することで完全に消去ができます。ガードレールが残ること自体にコストは発生しませんが、使用しないリソースは削除するのが望ましいです。
+
+> [!WARNING]
+> ガードレールは `modelRegion` にだけ作成されます。`guardrailEnabled: true` のときに `modelIds` で `modelRegion` 以外のリージョンを指定したモデルを使うと、そのリージョンにガードレールが無いため `The guardrail identifier or version provided in the request does not exist.` というエラーになります。ガードレールを有効にする場合は、テキスト生成モデルのリージョンを `modelRegion` に揃えてください。
 
 ## コスト関連設定
 
@@ -2080,29 +1600,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "kendraIndexScheduleEnabled": true,
-    "kendraIndexScheduleCreateCron": {
-      "minute": "0",
-      "hour": "23",
-      "month": "*",
-      "weekDay": "SUN-THU"
-    },
-    "kendraIndexScheduleDeleteCron": {
-      "minute": "0",
-      "hour": "11",
-      "month": "*",
-      "weekDay": "MON-FRI"
-    }
-  }
-}
-```
-
 Kendraのインデックスが削除されても、RAG機能はオンのままです。Webアプリケーション（GenU）ではRAG関連のメニューは表示されたままです。RAGチャットを実行すると、インデックスが存在しないためエラーが発生し、エラーメッセージに「インデックス作成・削除のスケジュールを確認してください」という旨のテキストが表示されます。
 
 スケジュールとしてEventBridgeルールを使用し、処理の制御としてStep Functionsを使用します。EventBridgeのルールを手動で無効化することでスケジュールを停止できます。また、Step Functionsのステートマシンを手動で実行することで、インデックスの作成・削除を行うことができます。
@@ -2121,21 +1618,31 @@ Kendraのインデックスが削除されても、RAG機能はオンのまま�
 > - 現状では、起動・停止のエラーを通知する機能はありません。
 > - インデックスを再作成するたびに、IndexIdやDataSourceIdが変わります。他のサービスなどから参照している場合は、その変更に対応する必要があります。
 
+### ファイルを一定期間で自動削除する
+
+`fileExpirationDays` に日数を指定すると、利用者が追加・生成したファイルを、その日数が過ぎたら S3 から自動で削除します (S3 のライフサイクルルール)。指定しない場合は、これまでどおり削除しません。
+
+- 対象: ファイル用バケット (`GenerativeAiUseCasesStack` の `APIFileBucket…`) の `users/` の下にあるファイル (チャットの添付ファイル、生成した動画、エージェントが出力したファイル、文字起こしの結果)、以前のバージョンで文字起こしに使っていたバケット、動画生成の一時バケット。期限を過ぎたジョブは、議事録画面のジョブ一覧からも消えます
+- 文字起こし用にアップロードした音声は作業用のコピーなので、このパラメータに関係なく、ジョブが終わった時点で削除します (削除できなかった分も、S3 のライフサイクルルールでおよそ 1 日後に削除されます)。このパラメータを指定しない場合、文字起こしの結果は利用者がジョブを削除するまで保持します
+- 議事録の生成に使った文字起こしの本文はチャットに保存されるので、結果のファイルが期限で消えても会話履歴には残ります
+- 期限は、ファイルを保存した日から数えます。会話の中で最後に使った日からではありません
+- 期限を過ぎたファイルは、過去のチャットから開けなくなります。そのチャットで続けて送信すると、添付ファイルが読めない旨のエラーになるので、新しいチャットで添付し直してください
+- `users/` の外にある、以前のバージョンで保存したファイルは対象外です。扱いは [リリースノート](./RELEASE_NOTES.md) の移行の項目を参照してください
+- DynamoDB の会話履歴は削除しません
+
+```typescript
+// parameter.ts
+const envs: Record<string, Partial<StackInput>> = {
+  dev: {
+    fileExpirationDays: 90,
+  },
+};
+```
+
 ### タグを設定する方法
 
 GenU ではコスト管理等に使うためのタグをサポートしています。デフォルトでは、タグのキー名に `GenU` が設定されますが、`tagKey` を指定することでカスタムのタグキーを使用できます。
 以下に設定例を示します。
-
-`cdk.json` での設定方法
-
-```json
-// cdk.json
-  ...
-  "context": {
-    "tagKey": "MyProject",  // カスタムのタグキー（省略可能、デフォルトは "GenU"）
-    "tagValue": "dev",
-    ...
-```
 
 `parameter.ts` での設定方法
 
@@ -2177,17 +1684,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "dashboard": true
-  }
-}
-```
-
 変更後に `npm run cdk:deploy` で再度デプロイして反映させます。`modelRegion` に指定されたリージョンに `GenerativeAiUseCasesDashboardStack` という名前の Stack がデプロイされます。出力された値はこの後の手順で利用します。
 
 続いて、Amazon Bedrock のログの出力を設定します。[Amazon Bedrock の Settings](https://console.aws.amazon.com/bedrock/home#settings) を開き、Model invocation logging を有効化します。Select the logging destinations には CloudWatch Logs only を選択してください。(S3 にも出力したい場合、Both S3 and CloudWatch Logs を選択しても構いません。) また、Log group name には `npm run cdk:deploy` 時に出力された `GenerativeAiUseCasesDashboardStack.BedrockLogGroup` を指定してください。(例: `GenerativeAiUseCasesDashboardStack-LogGroupAAAAAAAA-BBBBBBBBBBBB`) Service role は任意の名前で新規に作成してください。なお、Model invocation logging の設定は、 `modelRegion` として指定しているリージョンで行うことに留意してください。
@@ -2197,6 +1693,62 @@ const envs: Record<string, Partial<StackInput>> = {
 > [!NOTE]
 > モニタリング用のダッシュボードを有効後に、再度無効化する場合は、`dashboard: false` にして再デプロイすればモニタリング用ダッシュボードは無効化されますが、`GenerativeAiUseCasesDashboardStack` 自体は残ります。マネージメントコンソールを開き、modelRegion の CloudFormation から `GenerativeAiUseCasesDashboardStack` というスタックを削除することで完全に消去ができます。
 
+### ユーザー別・ユースケース別に集計する
+
+GenU は Bedrock の呼び出しに次のタグ（[requestMetadata](https://docs.aws.amazon.com/bedrock/latest/userguide/cost-mgmt-request-metadata.html)）を付けています。タグはモデル呼び出しログに記録されます。
+
+| キー           | 値                                                   |
+| -------------- | ---------------------------------------------------- |
+| `genu`         | `genu`（GenU からの呼び出しの目印）                  |
+| `genu_user`    | Cognito ユーザーの `sub`                             |
+| `genu_usecase` | ユースケース（`chat`、`rag` など、画面のパスの先頭） |
+
+ダッシュボードには、ユーザー別とユースケース別の集計（Tokens by User / Tokens by Use Case）が入っています。同じクエリが CloudWatch Logs Insights の「保存されたクエリ」に `GenU/<スタック名>/TokensByUser` と `GenU/<スタック名>/TokensByUseCase` として登録されるので、期間を変えたり条件を足したりして使えます。`genu_user` は Cognito の `sub` なので、部署などで集計する場合は Cognito のユーザー属性と結合してください。
+
+ダッシュボードを使わず、既存のロググループにモデル呼び出しログを出している場合も、同じタグで集計できます。
+
+```
+filter requestMetadata.genu = 'genu'
+| fields requestMetadata.genu_user as user, modelId, input.inputTokenCount as inTokens, output.outputTokenCount as outTokens
+| stats sum(inTokens) as inputTokens, sum(outTokens) as outputTokens, count(*) as calls by user, modelId
+| sort inputTokens desc
+```
+
+> [!NOTE]
+>
+> - タグが付くのは、Converse API と InvokeModel API で呼び出すモデル（チャット、文章生成などのテキスト生成と画像生成）です。動画生成（StartAsyncInvoke）、音声チャット、Bedrock Agents、Knowledge Base のチャット、Flow チャット、プロンプト最適化、AgentCore の呼び出しには付きません。
+> - モデル呼び出しログはリージョンごとに記録されます。`modelIds` で複数のリージョンのモデルを使っている場合は、リージョンごとにログの出力を設定し、リージョンごとに集計してください。1 つの場所でまとめて集計したい場合は、AWS Organizations を使っていれば [CloudWatch Logs の集約](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs_Centralization.html)で複数のリージョンのログを 1 つのリージョンに集められます。
+> - モデル呼び出しログには、既定でプロンプトと回答の本文も記録されます。保存期間と閲覧できる人を確認してください。
+
+## 管理者ページ
+
+全ユーザーのトークン利用量を、GenU の画面で確認できます（画面の左下の盾のアイコン）。表示されるのは、GenU がチャットのメッセージと一緒に保存した利用量（統計ページと同じデータ）で、過去 7 日・30 日・90 日を選べます。ユーザー別の集計は CSV でダウンロードできます。ユーザー別の表でユーザーを選ぶと（最大 50 人）、カード、モデル別の表、グラフもそのユーザーだけの集計になります。トークン数は入力・出力・キャッシュ読み込み・キャッシュ書き込みの合計です。
+
+管理者ページを開けるのは、Cognito のユーザープールの `SystemAdminGroup` グループに入っているユーザーだけです。グループはデプロイ時に作られます。ユーザーをグループに追加するには、[Amazon Cognito のコンソール](https://console.aws.amazon.com/cognito/home)でユーザープールを開いて「グループ」から追加するか、次のコマンドを実行します。
+
+```bash
+aws cognito-idp admin-add-user-to-group \
+  --user-pool-id <ユーザープール ID> \
+  --username <ユーザー名> \
+  --group-name SystemAdminGroup
+```
+
+グループに追加したあと、そのユーザーはサインインし直すと管理者ページを開けるようになります。
+
+管理者ページと統計ページのコストは、GenU に含まれている AWS の定価表（オンデマンド、USD）で計算します。各モデルを呼び出しているリージョンの価格を使い、`global.` で始まるモデルは global の価格を使います。定価表は GenU のリリースごとに更新されます。リリースを待たずに最新の定価にしたい場合は、次のコマンドで定価表（`packages/cdk/lambda/utils/modelPricing.generated.ts`）を作り直してからデプロイしてください。
+
+```bash
+npm -w packages/cdk run pricing:update
+```
+
+> [!NOTE]
+>
+> - エージェント（Bedrock Agents、AgentCore）や画像・動画の生成の利用量は含みません。これらも含めて集計する場合は、上の「ユーザー別・ユースケース別に集計する」のとおり CloudWatch Logs Insights を使ってください。
+> - コストは定価での目安です。割引、Savings Plans、無料枠は反映されません。キャッシュ書き込みは 5 分のキャッシュの価格で、20 万トークンを超える長いリクエストも通常の価格で計算するため、これらを使う場合は実際より低めになります。実際の請求額は AWS Cost Explorer で確認してください。定価表にないモデルはコストに含まれず、画面に「価格不明」と表示されます。
+> - 集計は管理者ページを開くたびに行います。90 日の表示で利用ユーザーが 1,000〜2,000 人を超えると、API Gateway の 29 秒の制限に近づきます。その規模では期間を短くするか、CloudWatch Logs Insights で集計してください。
+> - ユーザー別の表と CSV の `userId` は Cognito のユーザー名です。モデル呼び出しログの `genu_user` は Cognito の `sub` なので、SAML のユーザーなどでは値が異なります。
+> - ユーザープールにすでに `SystemAdminGroup` という名前のグループがある場合は、デプロイが失敗します。先にそのグループを削除するか、名前を変えてください。
+
 ## カスタムドメインの使用
 
 Web サイトの URL としてカスタムドメインを使用することができます。同一 AWS アカウントの Route53 にパブリックホストゾーンが作成済みであることが必要です。パブリックホストゾーンについてはこちらをご参照ください: [パブリックホストゾーンの使用 - Amazon Route 53](https://docs.aws.amazon.com/ja_jp/Route53/latest/DeveloperGuide/AboutHZWorkingWith.html)
@@ -2205,7 +1757,7 @@ Web サイトの URL としてカスタムドメインを使用することが�
 
 以下の値を設定します。
 
-- `hostName` ... Web サイトのホスト名です。A レコードは CDK によって作成されます。事前に作成する必要はありません
+- `hostName` ... Web サイトのホスト名です。A レコードは CDK によって作成されます。事前に作成する必要はありません。省略すると、`domainName` そのもの (ゾーンの頂点、例: `example.com`) に A レコードを作成します。その名前に既存の A レコードがある場合、デプロイは失敗します
 - `domainName` ... 事前に作成したパブリックホストゾーンのドメイン名です
 - `hostedZoneId` ... 事前に作成したパブリックホストゾーンのIDです
 
@@ -2220,19 +1772,6 @@ const envs: Record<string, Partial<StackInput>> = {
     hostedZoneId: 'XXXXXXXXXXXXXXXXXXXX',
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "hostName": "genai",
-    "domainName": "example.com",
-    "hostedZoneId": "XXXXXXXXXXXXXXXXXXXX"
-  }
-}
 ```
 
 ## 別 AWS アカウントの Bedrock を利用したい場合
@@ -2371,28 +1910,6 @@ const envs: Record<string, Partial<StackInput>> = {
     ],
   },
 };
-```
-
-**[packages/cdk/cdk.json](/packages/cdk/cdk.json) を編集**
-
-```json
-// cdk.json
-{
-  "context": {
-    "crossAccountBedrockRoleArn": "arn:aws:iam::アカウントID:role/事前に作成したロール名",
-    // Knowledge Base を利用する場合のみ
-    "ragKnowledgeBaseEnabled": true,
-    "ragKnowledgeBaseId": "YOUR_KNOWLEDGE_BASE_ID",
-    // Bedrock エージェントを利用する場合のみ
-    "agents": [
-      {
-        "displayName": "YOUR AGENT NAME",
-        "agentId": "YOUR_AGENT_ID",
-        "aliasId": "YOUR_AGENT_ALIAS_ID"
-      }
-    ]
-  }
-}
 ```
 
 設定変更後に `npm run cdk:deploy` を実行して変更内容を反映させます。

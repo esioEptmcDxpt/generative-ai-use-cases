@@ -59,14 +59,21 @@ export type ExtraData = {
   };
 };
 
+export type TokenUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  cacheReadInputTokens?: number;
+  cacheWriteInputTokens?: number;
+};
+
 export type Metadata = {
-  usage: {
-    inputTokens: number;
-    outputTokens: number;
-    totalTokens: number;
-    cacheReadInputTokens?: number;
-    cacheWriteInputTokens?: number;
-  };
+  // Summed over every request that wrote the message (it grows when the
+  // output is continued or retried)
+  usage: TokenUsage;
+  // The newest of those requests alone. Messages saved before it existed
+  // have only `usage`.
+  latestUsage?: TokenUsage;
 };
 
 export type UploadedFileType = {
@@ -89,7 +96,17 @@ export type FileLimit = {
     video: string[];
   };
   maxFileCount: number;
+  // Documents attached earlier in the same conversation. They are sent again
+  // with every message, so they count toward maxFileCount (#1685).
+  previousFileCount?: number;
+  // PDFs do not count toward maxFileCount, for models whose FeatureFlags set
+  // pdfUncounted (#1921). Set by fileLimitForModel from the model, not by
+  // the screens.
+  pdfUncounted?: boolean;
   maxFileSizeMB: number;
+  // PDFs only. Bedrock accepts larger PDFs than other documents, which stay
+  // at maxFileSizeMB (#1334). Falls back to maxFileSizeMB when not set.
+  maxPdfFileSizeMB?: number;
   maxImageFileCount: number;
   maxImageFileSizeMB: number;
   maxVideoFileCount: number;

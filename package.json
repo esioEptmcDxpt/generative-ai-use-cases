@@ -1,7 +1,7 @@
 {
   "name": "generative-ai-use-cases",
   "private": true,
-  "version": "5.5.0",
+  "version": "5.6.0",
   "scripts": {
     "lint": "run-s custom-lint:build root:lint web:lint:fix cdk:lint cdk:lambda-build-dryrun",
     "test": "run-s web:test",
@@ -57,11 +57,15 @@
   },
   "dependencies": {
     "rehype-katex": "^7.0.1",
-    "remark-math": "^6.0.0"
+    "remark-math-extended": "^6.1.1"
   },
   "overrides": {
     "refractor": {
       "prismjs": "^1.30.0"
-    }
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.5"
+    },
+    "katex": "~0.18.11"
   }
 }

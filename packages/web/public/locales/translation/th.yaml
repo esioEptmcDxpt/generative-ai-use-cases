@@ -1,3 +1,33 @@
+admin:
+  active_users: ผู้ใช้ที่ใช้งาน
+  clear_filter: แสดงผู้ใช้ทั้งหมด
+  cost: ค่าใช้จ่าย
+  cost_note: 'ค่าใช้จ่ายคำนวณจากราคาปกติของ AWS (ออนดีมานด์, USD) ของรีเจียนที่เรียกใช้แต่ละโมเดล ไม่รวมส่วนลด Savings Plans และ Free Tier ดูค่าใช้จ่ายจริงได้ใน AWS Cost Explorer'
+  description: ปริมาณการใช้โทเค็นของผู้ใช้ทุกคนจากบันทึกที่ GenU เก็บไว้ สำหรับการวิเคราะห์โดยละเอียด ให้ใช้ CloudWatch Logs Insights กับบันทึกการเรียกใช้โมเดลของ Bedrock
+  download_csv: ดาวน์โหลด CSV
+  executions: จำนวนครั้งที่เรียกใช้
+  filter_selected: 'สรุปเฉพาะ {{users}} คนที่เลือก'
+  filtered_to_users: 'กำลังแสดงยอดรวมของผู้ใช้ {{users}} คนที่เลือก'
+  last_active: ใช้งานล่าสุด
+  last_n_days: '{{days}} วันที่ผ่านมา'
+  load_failed: โหลดข้อมูลการใช้งานไม่สำเร็จ
+  model: โมเดล
+  models_heading: ตามโมเดล
+  next: ถัดไป
+  no_price: ไม่มีราคา
+  page_range: '{{from}}–{{to}} จาก {{total}}'
+  period: ช่วงเวลา
+  previous: ก่อนหน้า
+  pricing_note: 'ราคาปกติ ณ วันที่ {{date}}'
+  scope_note: นับเฉพาะการสร้างข้อความที่ GenU บันทึกพร้อมข้อความแชท ไม่รวมเอเจนต์ (Bedrock Agents, AgentCore) และการสร้างรูปภาพหรือวิดีโอ
+  search_users: ค้นหาผู้ใช้
+  select_page: เลือกผู้ใช้ทั้งหมดในหน้านี้
+  title: ผู้ดูแลระบบ
+  tokens: โทเค็น (อินพุต เอาต์พุต และแคช)
+  too_many_selected: 'เลือกได้สูงสุด {{max}} คน'
+  unpriced_models: 'โมเดลที่ไม่มีราคาปกติและไม่ได้รวมในค่าใช้จ่าย: {{models}}'
+  user: ผู้ใช้
+  users_heading: ตามผู้ใช้
 agent:
   drop_files: วางไฟล์เพื่ออัปโหลด
   title: Agent Chat
@@ -7,6 +37,12 @@ auth:
   title: Generative AI Use Cases on AWS
 chat:
   advanced_options: ตัวเลือกขั้นสูง
+  context_gauge_critical: บทสนทนาใกล้ถึงขีดจำกัดแล้ว
+  context_gauge_help: ปริมาณที่บทสนทนานี้ยังรองรับได้ก่อนถึงขีดจำกัดของโมเดล ข้อความก่อนหน้าและไฟล์แนบจะถูกส่งไปพร้อมกับทุกข้อความ
+  context_gauge_label: 'บทสนทนาเหลือ {{percent}}%'
+  context_gauge_new_chat: เริ่มแชทใหม่
+  context_gauge_warning: บทสนทนาเริ่มยาวขึ้นแล้ว
+  continue_output: ดำเนินการต่อ
   create_link: สร้างลิงก์
   create_link_message: การสร้างลิงก์จะแชร์ประวัติการสนทนากับผู้ใช้ทุกคนที่สามารถเข้าสู่ระบบแอปพลิเคชันนี้ได้
   create_system_prompt: สร้าง System Prompt
@@ -19,12 +55,22 @@ chat:
   hint_cmd_enter: ⌘ + Enter เพื่อส่ง
   hint_ctrl_enter: Ctrl + Enter เพื่อส่ง
   history: ประวัติ
+  history_last_30_days: 30 วันที่ผ่านมา
+  history_last_7_days: 7 วันที่ผ่านมา
+  history_pinned: ปักหมุด
+  history_today: วันนี้
+  history_yesterday: เมื่อวาน
   initialize: เริ่มต้นใหม่
+  more_actions: การดำเนินการเพิ่มเติม
   open_link: เปิดลิงก์
+  pin: ปักหมุด
+  pinned: ปักหมุดแล้ว
   prompt_examples: ตัวอย่าง prompt
+  rename: เปลี่ยนชื่อ
   save: บันทึก
   saved_system_prompts: System Prompts ที่บันทึกไว้
   search_by_title: ค้นหาตามชื่อเรื่อง
+  set_default_system_prompt: เริ่มแชทใหม่ด้วย System Prompt นี้
   settings: การตั้งค่า
   share: แชร์
   share_conversation: แชร์ประวัติการสนทนา
@@ -32,6 +78,8 @@ chat:
   show_system_prompt: แสดง system prompt
   system_prompt: System Prompt
   title: Chat
+  unpin: เลิกปักหมุด
+  unset_default_system_prompt: เลิกเริ่มแชทใหม่ด้วย System Prompt นี้
   view_prompt_examples: ดูตัวอย่าง Prompt
 claude:
   SIO:
@@ -86,6 +134,7 @@ common:
   collapse: ย่อ
   colon: ':'
   complete: เสร็จสิ้น
+  copy_table: คัดลอกตาราง
   create: สร้าง
   delete: ลบ
   enter_text: ป้อนข้อความ
@@ -359,18 +408,38 @@ dialog:
     message: หากคุณออกจากหน้านี้ ข้อมูลที่ป้อนจะสูญหาย คุณแน่ใจหรือไม่ว่าต้องการออก?
     title: การเปลี่ยนแปลงที่ยังไม่ได้บันทึก
 drawer:
-  sub: 🚅ESIO ver.
+  add_to_sidebar: เพิ่มในแถบด้านข้าง
   ai_services: บริการ AI
   builder_mode: Builder Mode
+  collapse_sidebar: ย่อแถบด้านข้าง
+  edit_favorites: เลือก use case ที่จะแสดงในแถบด้านข้าง
+  expand_sidebar: ขยายแถบด้านข้าง
   generative_ai: Generative AI
+  mode_builder: ตัวสร้าง
+  remove_from_sidebar: นำออกจากแถบด้านข้าง
+  resize_sections: ปรับความสูงของส่วน (ลาก ดับเบิลคลิกเพื่อรีเซ็ต)
+  resize_sidebar: ปรับความกว้างแถบด้านข้าง
+  sub: 🚅ESIO ver.
   tools: เครื่องมือ
   use_cases: Use cases
 error:
   streamingError:
     ACCESS_DENIED: โมเดลที่เลือกยังไม่ได้เปิดใช้งาน กรุณาเปิดใช้งานโมเดลในคอนโซล Amazon Bedrock
-    PAYLOAD_TOO_LARGE: ไฟล์แนบมีขนาดใหญ่เกินไป กรุณาลดขนาดไฟล์หรือจำนวนไฟล์แนบแล้วลองใหม่อีกครั้ง
+    ATTACHMENTS_TOO_LARGE: ไฟล์แนบในบทสนทนานี้รวมกันมีขนาดใหญ่เกินกว่าจะส่งพร้อมกันได้ (รวมได้ประมาณ 22 MB) ไฟล์ที่แนบไว้ก่อนหน้าจะถูกส่งไปพร้อมกันทุกครั้งและนับรวมด้วย กรุณานำไฟล์แนบใหม่ออกหรือลดขนาด หรือเริ่มแชทใหม่
+    ATTACHMENT_NOT_FOUND: ไม่สามารถอ่านไฟล์แนบได้ ไฟล์อาจถูกลบไปแล้ว กรุณาเริ่มแชทใหม่และแนบไฟล์อีกครั้ง
+    CONTEXT_TOO_LONG: บทสนทนาหรือไฟล์แนบยาวเกินกว่าที่โมเดลจะอ่านได้ กรุณาลดเนื้อหาไฟล์แนบ (จำนวนหน้า แถว หรือชีต) หรือเริ่มแชทใหม่
+    DEPENDENCY_FAILED: เกิดข้อผิดพลาดในทรัพยากรที่เอเจนต์หรือฐานความรู้เรียกใช้ (เช่น ฟังก์ชัน Lambda ของกลุ่มการดำเนินการ) กรุณาตรวจสอบการตั้งค่าและบันทึก แล้วลองอีกครั้ง
+    DOCUMENT_TOO_LARGE: เอกสารมีขนาดใหญ่เกินกว่าจะส่งได้ กรุณาแบ่งเอกสารหรือลดเนื้อหาแล้วลองใหม่อีกครั้ง
+    DUPLICATE_FILE_NAME: มีไฟล์ชื่อซ้ำกันในบทสนทนานี้ (รวมไฟล์ที่แนบไว้ก่อนหน้า) กรุณาเปลี่ยนชื่อไฟล์แล้วแนบใหม่ หรือเริ่มแชทใหม่
+    EMPTY_MESSAGE: บทสนทนามีข้อความว่างจึงไม่สามารถดำเนินการต่อได้ กรุณาเริ่มแชทใหม่
+    IMAGE_DIMENSIONS_TOO_LARGE: ความกว้างหรือความสูงของรูปภาพมากเกินไป แต่ละด้านต้องไม่เกิน 8,000 พิกเซล (หากบทสนทนานี้มีรูปภาพจำนวนมาก รวมถึงรูปภาพที่แนบไว้ก่อนหน้า ต้องไม่เกิน 3,000 พิกเซล) กรุณาย่อขนาดรูปภาพแล้วแนบใหม่ หรือเริ่มแชทใหม่
+    IMAGE_TOO_LARGE: รูปภาพมีขนาดใหญ่เกินไป รูปภาพแต่ละไฟล์ต้องมีขนาดไม่เกิน 3.75 MB
+    INVALID_FILE_NAME: ไม่สามารถใช้ชื่อไฟล์นี้ได้ กรุณาเปลี่ยนเป็นชื่อสั้นๆ ที่มีเฉพาะตัวอักษรภาษาอังกฤษและตัวเลข แล้วแนบใหม่อีกครั้ง
+    PAYLOAD_TOO_LARGE: ไฟล์แนบรวมกันมีขนาดใหญ่เกินกว่าจะส่งได้ ไฟล์ที่แนบไว้ก่อนหน้าในบทสนทนานี้จะถูกส่งไปพร้อมกันทุกครั้งและนับรวมด้วย กรุณานำไฟล์แนบใหม่ออกหรือลดขนาด หรือเริ่มแชทใหม่
     THROTTLING: เซิร์ฟเวอร์มีการใช้งานหนาแน่นในขณะนี้ กรุณาลองใหม่อีกครั้งในภายหลัง
+    TOO_MANY_DOCUMENTS: แนบเอกสารมากเกินไป เอกสารที่แนบไว้ก่อนหน้าในบทสนทนานี้ก็นับรวมด้วย กรุณาลดจำนวนไฟล์แนบหรือเริ่มแชทใหม่
     UNKNOWN_ERROR: เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้งหรือติดต่อผู้ดูแลระบบ
+    UNSUPPORTED_FILE_TYPE: ไม่รองรับไฟล์ประเภทนี้
 feedback:
   additional_feedback: หากคุณมีข้อเสนอแนะเพิ่มเติม โปรดป้อนที่นี่ (ไม่บังคับ)
   reason_error: โปรดเลือกเหตุผล
@@ -383,6 +452,9 @@ feedback:
 files:
   error:
     fileCountExceeded: 'โปรดจำกัดไฟล์ไม่เกิน {{maxCount}} ไฟล์'
+    fileCountExceededExceptPdf: 'โปรดจำกัดเอกสารที่ไม่ใช่ PDF ไม่เกิน {{maxCount}} ไฟล์'
+    fileCountExceededInChat: แชทนี้มีเอกสารที่แนบไว้ก่อนหน้าแล้ว {{previousCount}} ไฟล์ และแชทหนึ่งแนบเอกสารได้สูงสุด {{maxCount}} ไฟล์ กรุณาลดจำนวนไฟล์แนบหรือเริ่มแชทใหม่
+    fileCountExceededInChatExceptPdf: แชทนี้มีเอกสารที่ไม่ใช่ PDF ที่แนบไว้ก่อนหน้าแล้ว {{previousCount}} ไฟล์ และแชทหนึ่งแนบเอกสารที่ไม่ใช่ PDF ได้สูงสุด {{maxCount}} ไฟล์ กรุณาลดจำนวนไฟล์แนบหรือเริ่มแชทใหม่
     fileSizeExceeded: '{{fileName}} เกินขนาดไฟล์สูงสุดที่ {{maxSize}} MB'
     imageCountExceeded: 'โปรดจำกัดไฟล์รูปภาพไม่เกิน {{maxCount}} ไฟล์'
     invalidExtension: >-
@@ -617,11 +689,18 @@ language:
   ko: ภาษาเกาหลี
   th: ภาษาไทย
   zh: ภาษาจีน
+maintenance:
+  description: ขณะนี้ไม่สามารถใช้งานระบบนี้ได้ชั่วคราว กรุณาลองใหม่ภายหลัง
+  title: อยู่ระหว่างการบำรุงรักษา
+
 meetingMinutes:
+  auto_detect_candidates: 'ตรวจจับอัตโนมัติจาก: {{languages}}'
+  auto_detect_change: เปลี่ยนในการตั้งค่า
   auto_generate: สร้างอัตโนมัติ
   clear_minutes: ล้างรายงานการประชุม
   custom_prompt: พรอมต์แบบกำหนดเอง
   custom_prompt_placeholder: ป้อนพรอมต์แบบกำหนดเองสำหรับการสร้างรายงานการประชุม...
+  edit_in_writer: แก้ไขในการเขียน
   frequency: ความถี่ในการสร้าง
   frequency_10min: ทุก 10 นาที
   frequency_1min: ทุกนาที
@@ -692,9 +771,9 @@ navigation:
   promptOptimization: ปรับแต่ง Prompt ให้ตรงความต้องการ
   ragChat: SIO-AI
   search: ค้นหาเอกสาร🔎
-  sub: 🚅ESIO ver.
   settings: ตั้งค่า
   speechRecognition: แปลงเสียงพูดเป็นข้อความ
+  sub: 🚅ESIO ver.
   summary: สรุป
   textGeneration: การสร้างข้อความ
   translation: การแปล
@@ -739,6 +818,8 @@ rag:
 
       - ตรวจสอบว่า embeddingModelId ที่ระบุใน cdk.json เปิดใช้งานใน Amazon Bedrock ({{region}})
     retrieving: กำลังค้นคืนเอกสารอ้างอิงจาก Knowledge Base...
+  modelselect: การเลือกโมเดล AI
+  modelselectcan: คุณสามารถเลือกโมเดล AI จากกล่องเลือกได้
   noDocuments: >-
     ไม่พบเอกสารอ้างอิง โปรดพิจารณาดำเนินการดังต่อไปนี้:
 
@@ -747,10 +828,8 @@ rag:
     - ตรวจสอบว่าแหล่งข้อมูล Amazon Kendra ได้รับการซิงค์แล้ว
 
     - ลองเปลี่ยนการแสดงออกของอินพุตของคุณ
-  notitledoc: เอกสารไม่มีชื่อ
   no_settings_found: 'ไม่พบการตั้งค่า คุณสามารถเพิ่มตัวกรองโดยการปรับแต่ง '
-  modelselect: การเลือกโมเดล AI
-  modelselectcan: คุณสามารถเลือกโมเดล AI จากกล่องเลือกได้
+  notitledoc: เอกสารไม่มีชื่อ
   page: หน้า
   please_refer: .
   ragcan: คุณสามารถแชทโดยใช้วิธี RAG (Retrieval Augmented Generation) ได้
@@ -799,16 +878,23 @@ setting:
     show_email: แสดงอีเมล
     show_tools: แสดงเครื่องมือ
     show_use_case_builder: แสดง Use Case Builder
-    stats: สถิติ
+    show_voice_input: แสดงปุ่มป้อนด้วยเสียง
+    transcribe_languages: ภาษาที่ตรวจจับอัตโนมัติสำหรับการรู้จำเสียง
+    transcribe_languages_help: 'ภาษาที่ใช้เป็นตัวเลือกเมื่อตั้งค่าภาษาการรู้จำเสียงเป็น "อัตโนมัติ" (บันทึกการประชุม การป้อนด้วยเสียง การถอดเสียงจากไฟล์) เลือก 2 ถึง 5 ภาษา ยิ่งเลือกมาก ยิ่งตรวจจับภาษาของคำพูดสั้นๆ ผิดได้ง่าย'
     typing_animation: แอนิเมชันการพิมพ์
     version: เวอร์ชัน
     version_help: อ้างอิงเวอร์ชันใน package.json ของ generative-ai-use-cases
-  recent_updates: การอัปเดตล่าสุด
+  release_notes: บันทึกประจำรุ่น
+  release_notes_unavailable: ไม่มีบันทึกประจำรุ่นสำหรับเวอร์ชันนี้
   signout: ออกจากระบบ
+  tabs:
+    account: บัญชี
+    general: ทั่วไป
+    system: ระบบ
+    usage: การใช้งาน
   update:
-    message: >-
-      มีการอัปเดตบน GitHub หากคุณต้องการใช้คุณสมบัติล่าสุด โปรดดึงสาขาหลักของ <0>generative-ai-use-cases</0> และปรับใช้ใหม่
-  view_all_updates: ดูการอัปเดตทั้งหมด
+    message: 'เวอร์ชัน {{version}} พร้อมใช้งานแล้ว โปรดตรวจสอบ<0>บันทึกประจำรุ่น</0>และดู<1>วิธีอัปเดต</1>'
+  view_all_release_notes: ดูบันทึกประจำรุ่นทั้งหมด
 shared:
   contact_admin: โปรดติดต่อผู้ดูแลระบบ
   error: ข้อผิดพลาด
@@ -825,26 +911,64 @@ summarize:
   result_placeholder: ข้อความที่สรุปจะแสดงที่นี่
   text_to_summarize: ข้อความที่จะสรุป
   title: สรุป
+trace_step:
+  current_time: ตรวจสอบเวลา
+  input: อินพุต
+  other: 'ใช้ {{tool}}'
+  prepare_tools: เตรียมเครื่องมือ
+  quoted: '“{{text}}”'
+  read_aws_docs: อ่านเอกสาร AWS
+  read_page: อ่านหน้าเว็บ
+  run_code: รันโค้ด
+  running: กำลังทำงาน
+  search_aws_docs: ค้นหาเอกสาร AWS
+  subagent: มอบหมายให้เอเจนต์ย่อย
+  summary: 'ขั้นตอน: {{count}}'
+  update_plan: อัปเดตแผน
+  web_search: ค้นหาเว็บ
 transcribe:
+  audio_source_lost: การถอดเสียงหยุดลงเนื่องจากไม่สามารถใช้แหล่งเสียงได้อีกต่อไป
   detailed_parameters: ตั้งค่าขั้นสูงแบบกำหนดเอง
   direct_input: ป้อนข้อมูลโดยตรง
   direct_input_instruction: โปรดป้อนข้อความต้นฉบับสำหรับรายงานการประชุมโดยตรงในพื้นที่ "บันทึกการถอดความ" ด้านล่าง
   direct_input_placeholder: โปรดป้อนข้อความต้นฉบับสำหรับรายงานการประชุมที่นี่...
   file_upload: อัปโหลดไฟล์
+  job_delete: ลบ
+  job_delete_confirmation: 'ลบการถอดเสียงของ {{fileName}} หรือไม่ ผลการถอดเสียงจะถูกลบด้วยและไม่สามารถกู้คืนได้'
+  job_delete_error: ลบไม่สำเร็จ
+  job_deleted: 'ลบ {{fileName}} แล้ว'
+  job_expires: 'เก็บไว้จนถึง {{date}}'
+  job_list: รายการงาน
+  job_no_jobs: ไม่มีงานถอดเสียง
+  job_result_error: ไม่สามารถโหลดผลการถอดเสียงได้
+  job_result_expired: ผลการถอดเสียงถูกลบแล้ว
+  job_show_result: แสดงผลลัพธ์
+  job_status_COMPLETED: เสร็จสิ้น
+  job_status_FAILED: ล้มเหลว
+  job_status_IN_PROGRESS: กำลังประมวลผล
+  job_status_QUEUED: รอคิว
   max_speakers: จำนวนผู้พูดสูงสุด
   max_speakers_help: จำนวนผู้พูดสูงสุดในบทสนทนาที่ต้องการแยกแยะ
   mic_input: อินพุตไมโครโฟน
+  reconnect_failed: การถอดเสียงหยุดลงเนื่องจากการเชื่อมต่อใหม่ล้มเหลว กรุณาเริ่มการถอดเสียงอีกครั้ง
+  reconnecting: การเชื่อมต่อการถอดเสียงถูกขัดจังหวะ กำลังเชื่อมต่อใหม่โดยอัตโนมัติ
   result_placeholder: ข้อความที่แปลงจากเสียงของคุณ
+  retention_notice: ไฟล์เสียงจะถูกลบเมื่อการถอดเสียงสิ้นสุด ผลลัพธ์จะถูกเก็บไว้จนกว่าจะลบงาน หากมีระยะเวลาการเก็บ จะแสดงวันที่ในแต่ละงาน
   screen_audio: เสียงหน้าจอ
   screen_audio_error: ข้อผิดพลาดเสียงหน้าจอ
   screen_audio_notice: 'สำหรับ Windows: เลือกแท็บ "หน้าจอทั้งหมด" และเปิด "แชร์เสียงระบบด้วย"<br/>สำหรับ Mac: เลือก "Chrome Tab" และเปิด "Also share tab audio"<br/>Chrome และ Edge ใช้งานได้ Firefox ใช้งานไม่ได้'
   select_input_method: โปรดเลือกจากอินพุตไมโครโฟนหรืออัปโหลดไฟล์
+  selected_files: 'เลือก {{count}} ไฟล์'
   speaker_names: ชื่อผู้พูด (คั่นด้วยเครื่องหมายจุลภาค)
   speaker_recognition: การแยกแยะผู้พูด
-  start_recording: เริ่มการบันทึก
-  stop_recording: หยุดการบันทึก
+  start_bulk: 'เริ่มถอดเสียง ({{count}} ไฟล์)'
+  start_recording: เริ่มการถอดเสียง
+  stop_recording: หยุดการถอดเสียง
   supported_files: 'ไฟล์ mp3, mp4, wav, flac, ogg, amr, webm, m4a สามารถใช้ได้'
   title: แปลงเสียงพูดเป็นข้อความ
+  upload_error: อัปโหลดไม่สำเร็จ
+  upload_uploading: กำลังอัปโหลด
+  upload_waiting: รอดำเนินการ
 translate:
   additional_context: บริบทเพิ่มเติม
   additional_context_placeholder: คุณสามารถป้อนประเด็นเพิ่มเติมที่ต้องการพิจารณา (เช่น ความไม่เป็นทางการ ฯลฯ)
@@ -902,7 +1026,6 @@ useCaseBuilder:
     summarize_article: สรุปบทความ
     summarize_article_description: >-
       สรุปบทความสำหรับ OGP (ตัวอย่างบทความที่แสดงเมื่อแชร์ลิงก์บทความ) การตั้งค่า OGP อย่างเหมาะสมช่วยให้สามารถสื่อสารภาพรวมของบทความได้อย่างถูกต้องเมื่อมีการแชร์
-  builderMode: Builder Mode
   cancel: ยกเลิก
   create: สร้าง
   createDescription: สร้าง use cases โปรดตรวจสอบฟังก์ชันในตัวอย่างก่อนสร้าง คุณยังสามารถแก้ไขหลังจากสร้างได้
@@ -920,15 +1043,16 @@ useCaseBuilder:
   enterPromptTemplate: โปรดป้อน prompt template
   enterTitle: โปรดป้อนชื่อเรื่อง
   error:
-    duplicate_select_options: '{{select:{{label}}}} มีตัวเลือกซ้ำกัน'
-    empty_select_options: '{{select:{{label}}}} มีตัวเลือกว่างเปล่า'
+    duplicate_select_options: '{{placeholder}} มีตัวเลือกซ้ำกัน'
+    empty_select_options: '{{placeholder}} มีตัวเลือกว่างเปล่า'
+    invalid_kb_filter: 'ตัวกรองของ retrieveKnowledgeBase{{label}} ไม่ถูกต้อง: {{message}}'
     missing_kb_text_form: >-
-      โปรดรวมแบบฟอร์ม {{text{{label}}}} ใน prompt template เพื่อป้อนคำค้นหาสำหรับ Knowledge Base
+      โปรดรวมแบบฟอร์ม {{placeholder}} ใน prompt template เพื่อป้อนคำค้นหาสำหรับ Knowledge Base
     missing_select_options: >-
       ไม่มีตัวเลือกที่ตั้งไว้สำหรับ {{select}} โปรดตั้งค่าเช่น
       {{select:label:option1,option2}}
     missing_text_form: >-
-      โปรดรวมแบบฟอร์ม {{text{{label}}}} ใน prompt template เพื่อป้อนคำค้นหาสำหรับ Amazon Kendra
+      โปรดรวมแบบฟอร์ม {{placeholder}} ใน prompt template เพื่อป้อนคำค้นหาสำหรับ Amazon Kendra
     rag_kendra_not_enabled: >-
       {{retrieveKendra}} ถูกระบุใน prompt template แต่ RAG Chat (Amazon Kendra) ไม่ได้เปิดใช้งานใน GenU
     rag_knowledge_base_not_enabled: >-
@@ -1023,6 +1147,10 @@ useCaseBuilder:
         {{text:คำถาม}}
         </Question>
       title: RAG อย่างง่าย
+    retrieveKnowledgeBaseFilterDescription: >-
+      เพิ่ม JSON ของเมทาดาทาต่อท้ายป้ายกำกับเพื่อค้นหาเฉพาะเอกสารที่เมทาดาทาตรงกัน (ดูตัวอย่างด้านล่าง) ใส่เฉพาะค่าหมายถึงเท่ากับ ใส่ตัวดำเนินการหมายถึงการเปรียบเทียบ ตัวดำเนินการที่ใช้ได้คือ equals, notEquals, greaterThan, greaterThanOrEquals, lessThan, lessThanOrEquals, in, notIn, startsWith, stringContains และ listContains เอกสารต้องตรงทุกเงื่อนไข และใช้ร่วมกับตัวกรองที่ผู้ดูแลระบบตั้งไว้
+    retrieveKnowledgeBaseFilterExample:
+      title: ตัวอย่างการกรองด้วยเมทาดาทา
     selectPlaceholderDescription: |-
       คุณเป็นผู้เชี่ยวชาญที่มีความเชี่ยวชาญในบริการ AWS
 
@@ -1088,6 +1216,7 @@ useCaseBuilder:
   modelNotFixedDescription: ผู้ใช้สามารถเลือกโมเดลที่จะใช้ใน use cases นี้
   myUseCases: Use cases ของฉัน
   noMyUseCases: ไม่มี use cases
+  noPublicUseCases: ยังไม่มี use cases สาธารณะ
   noUpdateContent: ไม่มีการอัปเดตที่พร้อมใช้งาน
   noUserInput: Use cases ไม่ได้รับอินพุตจากผู้ใช้ โปรดเพิ่ม placeholder ใน prompt template หรือเปิดการแนบไฟล์
   notExistOrNotShared: ไม่มีอยู่หรือไม่ได้แชร์
@@ -1101,6 +1230,8 @@ useCaseBuilder:
   promptTemplatePlaceholder: >-
     ป้อน prompt template
     สำหรับวิธีการเขียน prompt template โปรดดูที่ "ช่วยเหลือ" หรือ "คอลเลกชันตัวอย่าง"
+  publicUseCases: Use cases สาธารณะ
+  publicUseCasesDescription: Use cases ที่ผู้ใช้แชร์ไว้ ผู้ใช้ทุกคนที่เข้าสู่ระบบแอปพลิเคชันนี้ได้สามารถใช้ได้
   recentlyUsed: ใช้ล่าสุด
   resultPlaceholder: ผลลัพธ์จะแสดงที่นี่
   returnToTop: กลับไปด้านบน
@@ -1185,9 +1316,14 @@ videoAnalyzer:
 voiceChat:
   close: ปิดเซสชั่น
   default_system_prompt: You are an AI assistant.
+  gender:
+    feminine: เสียงคล้ายผู้หญิง
+    masculine: เสียงคล้ายผู้ชาย
   im_listening: กำลังฟัง...
+  multilingual: หลายภาษา
   start: เริ่มเซสชันใหม่
   title: Voice Chat
+  voice: เสียง
 webcontent:
   additional_context: บริบทเพิ่มเติม
   additional_context_placeholder: คุณสามารถป้อนประเด็นเพิ่มเติมที่ต้องการพิจารณา (เช่น สรุป)
@@ -1272,6 +1408,7 @@ writer:
   saved: บันทึกแล้ว
   saving: กำลังบันทึก...
   system: ระบบ
+  table: ตาราง
   textEditorDescription: >-
     สามารถแก้ไข และจัดรูปแบบข้อความทั่วไปได้ เช่น ตัวหนา ตัวเอียง หรือหัวข้อ รวมถึงสามารถแสดงจำนวนตัวอักษรระหว่างการเขียนได้
   title: การเขียน

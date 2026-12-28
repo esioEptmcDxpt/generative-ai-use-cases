@@ -9,44 +9,15 @@ import { create } from 'zustand';
 import BedrockIcon from '../assets/bedrock.svg?react';
 import { v4 as uuidv4 } from 'uuid';
 import useFiles from '../hooks/useFiles';
-import { FileLimit } from 'generative-ai-use-cases';
 import { useTranslation } from 'react-i18next';
 import { useAgentCore } from '../hooks/useAgentCore';
 import { MODELS } from '../hooks/useModel';
 import { PiArrowLeft } from 'react-icons/pi';
 import ButtonIcon from '../components/ButtonIcon';
-
-// Define file limits for the chat interface
-// File size limits for AgentCore (AgentCore Runtime route: Frontend → AgentCore Runtime → Bedrock Converse API)
-// - AgentCore Runtime payload limit: 100MB (not a bottleneck)
-// - Anthropic Claude max request size: 32MB for the entire HTTP request body
-// - Nova PDF/DOCX direct upload limit: 25MB combined (model-side error if exceeded)
-// - Setting to 32MB as the upper bound based on Claude's documented limit
-const fileLimit: FileLimit = {
-  accept: {
-    doc: [
-      '.csv',
-      '.doc',
-      '.docx',
-      '.html',
-      '.md',
-      '.pdf',
-      '.txt',
-      '.xls',
-      '.xlsx',
-      '.yaml',
-      '.json',
-    ],
-    image: ['.jpg', '.jpeg', '.png', '.gif', '.webp'],
-    video: [],
-  },
-  maxFileCount: 5,
-  maxFileSizeMB: 32,
-  maxImageFileCount: 5,
-  maxImageFileSizeMB: 5,
-  maxVideoFileCount: 0,
-  maxVideoFileSizeMB: 0,
-};
+import useDropOverlay from '../hooks/useDropOverlay';
+import useAcceptedExtensions from '../hooks/useAcceptedExtensions';
+import { agentCoreFileLimit } from '../utils/fileLimit';
+import { fileLimitForModel } from '../utils/MediaUtils';
 
 // State management with zustand
 type StateType = {
@@ -85,6 +56,8 @@ const AgentCorePage: React.FC = () => {
     isEmpty,
     clear,
     loading,
+    writing,
+    stop,
     invokeAgentRuntime,
     getGenericRuntime,
     getAllAvailableRuntimes,
@@ -106,8 +79,6 @@ const AgentCorePage: React.FC = () => {
 
   const [selectedArn, setSelectedArn] = useState('');
   const [sessionId] = useState(uuidv4());
-  const [isOver, setIsOver] = useState(false);
-  const [writing, setWriting] = useState(false);
 
   const { clear: clearFiles, uploadFiles, uploadedFiles } = useFiles(pathname);
 
@@ -131,16 +102,13 @@ const AgentCorePage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [availableModels]);
 
+  const fileLimit = useMemo(
+    () => fileLimitForModel(agentCoreFileLimit, modelId),
+    [modelId]
+  );
+
   // Accept file types based on model
-  const accept = useMemo(() => {
-    if (!modelId) return [];
-    const feature = MODELS.getModelMetadata(modelId);
-    return [
-      ...(feature.flags.doc ? fileLimit.accept.doc : []),
-      ...(feature.flags.image ? fileLimit.accept.image : []),
-      ...(feature.flags.video ? fileLimit.accept.video : []),
-    ];
-  }, [modelId]);
+  const accept = useAcceptedExtensions(fileLimit, modelId);
 
   // File upload enabled
   const fileUpload = useMemo(() => {
@@ -152,7 +120,6 @@ const AgentCorePage: React.FC = () => {
     if (!content || !selectedArn || loading) return;
 
     setFollowing(true);
-    setWriting(true);
 
     try {
       // Get uploaded files from the useFiles hook
@@ -165,18 +132,16 @@ const AgentCorePage: React.FC = () => {
           : undefined;
 
       // Invoke agent runtime with content and files
-      invokeAgentRuntime(
-        selectedArn,
+      invokeAgentRuntime({
+        agentRuntimeArn: selectedArn,
         sessionId,
-        content,
-        'DEFAULT',
-        filesToSend
-      );
+        prompt: content,
+        files: filesToSend,
+      });
       setContent('');
       clearFiles();
     } catch (error) {
       console.error('Error sending message:', error);
-      setWriting(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -197,30 +162,18 @@ const AgentCorePage: React.FC = () => {
     clearFiles();
   }, [clear, clearFiles, setContent]);
 
-  // Handle stop generation
+  // Stop the answer being written; what was written so far is kept
   const onStop = useCallback(() => {
-    setWriting(false);
-    // Note: AgentCore doesn't have a direct forceToStop method, so we just update the UI state
-  }, []);
+    stop();
+  }, [stop]);
 
-  // Handle drag and drop for files
-  const handleDragOver = (event: React.DragEvent) => {
-    event.preventDefault();
-    setIsOver(true);
-  };
-
-  const handleDragLeave = (event: React.DragEvent) => {
-    event.preventDefault();
-    setIsOver(false);
-  };
-
-  const handleDrop = (event: React.DragEvent) => {
-    event.preventDefault();
-    setIsOver(false);
-    if (event.dataTransfer.files) {
-      uploadFiles(Array.from(event.dataTransfer.files), fileLimit, accept);
-    }
-  };
+  // Drop overlay; see useDropOverlay for why it closes on its own.
+  const onDropFiles = useCallback(
+    (files: File[]) => uploadFiles(files, fileLimit, accept),
+    [uploadFiles, fileLimit, accept]
+  );
+  const { isOver, hideOverlay, handleDragOver, handleDragLeave, handleDrop } =
+    useDropOverlay(onDropFiles);
 
   // Prepare runtime options
   const runtimeOptions = useMemo(() => {
@@ -321,6 +274,7 @@ const AgentCorePage: React.FC = () => {
           <div
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
+            onClick={hideOverlay}
             className="fixed bottom-0 left-0 right-0 top-0 z-[999] bg-slate-300 p-10 text-center">
             <div className="flex h-full w-full items-center justify-center outline-dashed">
               <div className="font-bold">
@@ -395,8 +349,9 @@ const AgentCorePage: React.FC = () => {
         </div>
 
         {/* Input Area */}
-        <div className="fixed bottom-0 z-0 flex w-full flex-col items-center justify-center lg:pr-64 print:hidden">
+        <div className="pointer-events-none fixed bottom-0 z-0 flex w-full flex-col items-center justify-center lg:pr-[var(--sidebar-w,16rem)] print:hidden [&>*]:pointer-events-auto">
           <InputChatContent
+            voiceInput
             content={content}
             disabled={loading && !writing}
             onChangeContent={setContent}

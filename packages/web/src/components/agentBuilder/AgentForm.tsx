@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button';
 import ButtonIcon from '../ButtonIcon';
@@ -9,9 +9,10 @@ import MCPServerManager from './MCPServerManager';
 import ModalDialog from '../ModalDialog';
 import { MODELS } from '../../hooks/useModel';
 import { AgentConfiguration } from 'generative-ai-use-cases';
+import { toAgentFormData } from '../../utils/agentFormData';
 import usePromptGeneration from '../../hooks/usePromptGeneration';
 import useMCPServers from '../../hooks/useMCPServers';
-import { PiSparkle, PiStop } from 'react-icons/pi';
+import { PiArrowsOut, PiSparkle, PiStop } from 'react-icons/pi';
 
 export interface AgentFormData {
   name: string;
@@ -20,6 +21,8 @@ export interface AgentFormData {
   modelId: string;
   mcpServers: string[];
   codeExecutionEnabled: boolean;
+  webSearchEnabled: boolean;
+  documentSearchEnabled: boolean;
   isPublic: boolean;
   tags: string[];
 }
@@ -34,6 +37,16 @@ interface AgentFormProps {
   isEditMode?: boolean;
 }
 
+// The system prompt is long text people write by hand: room around the text
+// and between the lines (px and py come after the field's own p-1.5)
+const PROMPT_FIELD_CLASS = 'px-3 py-2.5 text-base leading-relaxed';
+
+// Lines and characters (code points, so an emoji counts once)
+const countPrompt = (text: string) => ({
+  lines: text ? text.split('\n').length : 0,
+  chars: Array.from(text).length,
+});
+
 const AgentForm: React.FC<AgentFormProps> = ({
   initialData,
   onSave,
@@ -46,21 +59,101 @@ const AgentForm: React.FC<AgentFormProps> = ({
   const { t } = useTranslation();
   const { modelIds: availableModels, modelDisplayName } = MODELS;
 
+  // Web search is provisioned at deploy time, so hide the option when it is off
+  const webSearchEnabledByDeployment =
+    import.meta.env.VITE_APP_AGENT_CORE_AGENT_BUILDER_WEB_SEARCH_ENABLED ===
+    'true';
+
+  // Document search needs the Knowledge Base of the RAG chat (#1870)
+  const documentSearchEnabledByDeployment =
+    import.meta.env.VITE_APP_RAG_KNOWLEDGE_BASE_ENABLED === 'true';
+
+  // Built-in tools offered to the AI so that it can suggest them.
+  // Add an entry here when a new built-in tool is introduced.
+  const availableBuiltInTools = useMemo(
+    () => [
+      {
+        id: 'codeExecution',
+        name: t('agent_builder.code_execution'),
+        description: t('agent_builder.code_execution_description'),
+      },
+      ...(webSearchEnabledByDeployment
+        ? [
+            {
+              id: 'webSearch',
+              name: t('agent_builder.web_search'),
+              description: t('agent_builder.web_search_description'),
+            },
+          ]
+        : []),
+      ...(documentSearchEnabledByDeployment
+        ? [
+            {
+              id: 'documentSearch',
+              name: t('agent_builder.document_search'),
+              description: t('agent_builder.document_search_description'),
+            },
+          ]
+        : []),
+    ],
+    [t, webSearchEnabledByDeployment, documentSearchEnabledByDeployment]
+  );
+
   // Form state
-  const [formData, setFormData] = useState<AgentFormData>({
-    name: '',
-    description: '',
-    systemPrompt: '',
-    modelId:
-      availableModels[0] || 'us.anthropic.claude-3-5-sonnet-20241022-v2:0',
-    mcpServers: [],
-    codeExecutionEnabled: false,
-    isPublic: false,
-    tags: [],
-  });
+  const [formData, setFormData] = useState<AgentFormData>(() =>
+    toAgentFormData(
+      {},
+      availableModels[0] || 'us.anthropic.claude-3-5-sonnet-20241022-v2:0'
+    )
+  );
 
   const [tagsInput, setTagsInput] = useState('');
   const [showOverwriteDialog, setShowOverwriteDialog] = useState(false);
+  // The system prompt in a dialog as wide as the screen, for writing a long one
+  const [showPromptEditor, setShowPromptEditor] = useState(false);
+  // The line the cursor is on while the prompt field has focus
+  const [cursorLine, setCursorLine] = useState<number | null>(null);
+  const promptLength =
+    cursorLine === null
+      ? t('agent_builder.prompt_length', countPrompt(formData.systemPrompt))
+      : t('agent_builder.prompt_position', {
+          line: cursorLine,
+          ...countPrompt(formData.systemPrompt),
+        });
+  // Read the cursor from the events of the textarea inside, which bubble up
+  const trackCursor = (e: React.SyntheticEvent) => {
+    const field = e.target;
+    if (field instanceof HTMLTextAreaElement) {
+      setCursorLine(
+        field.value.slice(0, field.selectionStart).split('\n').length
+      );
+    }
+  };
+  const promptCursorEvents = {
+    onSelect: trackCursor,
+    onKeyUp: trackCursor,
+    onClick: trackCursor,
+    onBlur: () => setCursorLine(null),
+  };
+  // Escape closes the dialog without a blur on the textarea inside, so clear
+  // the cursor line here for every way of closing it
+  const closePromptEditor = () => {
+    setShowPromptEditor(false);
+    setCursorLine(null);
+  };
+  // The dialog's textarea keeps focus while the dialog fades out and gets the
+  // keyup of the Escape that closed it, so track the cursor only while open
+  const trackDialogCursor = (e: React.SyntheticEvent) => {
+    if (showPromptEditor) {
+      trackCursor(e);
+    }
+  };
+  const dialogCursorEvents = {
+    ...promptCursorEvents,
+    onSelect: trackDialogCursor,
+    onKeyUp: trackDialogCursor,
+    onClick: trackDialogCursor,
+  };
 
   // Load available MCP servers using the shared hook
   const availableMCPServers = useMCPServers();
@@ -69,6 +162,7 @@ const AgentForm: React.FC<AgentFormProps> = ({
   const {
     generatedPrompt,
     suggestedMCPServers,
+    suggestedBuiltInTools,
     isGenerating,
     generate: generatePrompt,
     cancel: cancelGeneration,
@@ -77,6 +171,7 @@ const AgentForm: React.FC<AgentFormProps> = ({
     agentName: formData.name,
     agentDescription: formData.description,
     availableMCPServers,
+    availableBuiltInTools,
   });
 
   // Update systemPrompt when generation produces new content
@@ -93,6 +188,26 @@ const AgentForm: React.FC<AgentFormProps> = ({
     }
   }, [suggestedMCPServers]);
 
+  // Update built-in tools when AI suggests them
+  useEffect(() => {
+    if (suggestedBuiltInTools.length > 0) {
+      setFormData((prev) => ({
+        ...prev,
+        codeExecutionEnabled: suggestedBuiltInTools.includes('codeExecution'),
+        webSearchEnabled:
+          webSearchEnabledByDeployment &&
+          suggestedBuiltInTools.includes('webSearch'),
+        documentSearchEnabled:
+          documentSearchEnabledByDeployment &&
+          suggestedBuiltInTools.includes('documentSearch'),
+      }));
+    }
+  }, [
+    suggestedBuiltInTools,
+    webSearchEnabledByDeployment,
+    documentSearchEnabledByDeployment,
+  ]);
+
   // Update formData.modelId when availableModels becomes available
   useEffect(() => {
     if (availableModels.length > 0 && !formData.modelId) {
@@ -106,16 +221,7 @@ const AgentForm: React.FC<AgentFormProps> = ({
   // Load initial data when provided
   useEffect(() => {
     if (initialData) {
-      setFormData({
-        name: initialData.name || '',
-        description: initialData.description || '',
-        systemPrompt: initialData.systemPrompt || '',
-        modelId: initialData.modelId || availableModels[0] || '',
-        mcpServers: initialData.mcpServers || [],
-        codeExecutionEnabled: initialData.codeExecutionEnabled || false,
-        isPublic: initialData.isPublic || false,
-        tags: initialData.tags || [],
-      });
+      setFormData(toAgentFormData(initialData, availableModels[0] || ''));
       setTagsInput((initialData.tags || []).join(', '));
     }
   }, [initialData, availableModels]);
@@ -266,6 +372,13 @@ const AgentForm: React.FC<AgentFormProps> = ({
             {t('agent_builder.system_prompt')} {'*'}
           </h2>
           <div className="flex items-center gap-2">
+            {/* An icon, so the heading keeps its room beside the chat */}
+            <ButtonIcon
+              onClick={() => setShowPromptEditor(true)}
+              disabled={isGenerating}
+              title={t('agent_builder.expand_prompt')}>
+              <PiArrowsOut />
+            </ButtonIcon>
             {isGenerating ? (
               <ButtonIcon onClick={handleCancelGeneration}>
                 <PiStop className="text-red-500" />
@@ -288,21 +401,66 @@ const AgentForm: React.FC<AgentFormProps> = ({
           </div>
         </div>
 
-        <Textarea
-          value={formData.systemPrompt}
-          onChange={(value: string) =>
-            setFormData({ ...formData, systemPrompt: value })
-          }
-          placeholder={t('agent_builder.enter_system_prompt')}
-          rows={12}
-          disabled={isGenerating || loading}
-        />
+        <div {...promptCursorEvents}>
+          <Textarea
+            value={formData.systemPrompt}
+            onChange={(value: string) =>
+              setFormData({ ...formData, systemPrompt: value })
+            }
+            placeholder={t('agent_builder.enter_system_prompt')}
+            // While the prompt is empty, say where it can come from: the
+            // generate button needs the name and the description, which are
+            // further up the form
+            hint={
+              formData.systemPrompt.trim() || isGenerating
+                ? undefined
+                : formData.name.trim() && formData.description.trim()
+                  ? t('agent_builder.generate_from_name_description')
+                  : t('agent_builder.generate_needs_name_description')
+            }
+            rows={12}
+            // Grow with the prompt instead of scrolling inside 300px, so a long
+            // prompt can be read and edited as a whole
+            maxHeight={-1}
+            className={PROMPT_FIELD_CLASS}
+            disabled={isGenerating || loading}
+          />
+        </div>
+        <p className="mt-1 text-right text-xs text-gray-500">{promptLength}</p>
         {isGenerating && (
           <p className="mt-2 text-sm text-gray-500">
             {t('agent_builder.generating_prompt')}
           </p>
         )}
       </div>
+
+      {/* The same system prompt with room to write */}
+      <ModalDialog
+        isOpen={showPromptEditor}
+        title={t('agent_builder.system_prompt')}
+        onClose={closePromptEditor}
+        panelClassName="max-w-6xl">
+        <div className="space-y-4">
+          <div {...dialogCursorEvents}>
+            <Textarea
+              value={formData.systemPrompt}
+              onChange={(value: string) =>
+                setFormData({ ...formData, systemPrompt: value })
+              }
+              placeholder={t('agent_builder.enter_system_prompt')}
+              rows={16}
+              // Scroll inside past most of the window, so the close button
+              // stays in view
+              maxHeight={Math.round(window.innerHeight * 0.65)}
+              className={`${PROMPT_FIELD_CLASS} text-gray-900`}
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-gray-500">{promptLength}</span>
+            <Button onClick={closePromptEditor}>{t('common.close')}</Button>
+          </div>
+        </div>
+      </ModalDialog>
 
       {/* Overwrite Confirmation Dialog */}
       <ModalDialog
@@ -365,6 +523,60 @@ const AgentForm: React.FC<AgentFormProps> = ({
               </p>
             </div>
           </div>
+
+          {webSearchEnabledByDeployment && (
+            <div className="flex items-start space-x-3">
+              <input
+                type="checkbox"
+                id="webSearchEnabled"
+                checked={formData.webSearchEnabled}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    webSearchEnabled: e.target.checked,
+                  })
+                }
+                className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <div className="flex-1">
+                <label
+                  htmlFor="webSearchEnabled"
+                  className="block cursor-pointer text-sm font-medium text-gray-700">
+                  {t('agent_builder.enable_web_search')}
+                </label>
+                <p className="mt-1 text-xs text-gray-500">
+                  {t('agent_builder.web_search_description')}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {documentSearchEnabledByDeployment && (
+            <div className="flex items-start space-x-3">
+              <input
+                type="checkbox"
+                id="documentSearchEnabled"
+                checked={formData.documentSearchEnabled}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    documentSearchEnabled: e.target.checked,
+                  })
+                }
+                className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <div className="flex-1">
+                <label
+                  htmlFor="documentSearchEnabled"
+                  className="block cursor-pointer text-sm font-medium text-gray-700">
+                  {t('agent_builder.enable_document_search')}
+                </label>
+                <p className="mt-1 text-xs text-gray-500">
+                  {t('agent_builder.document_search_description')}
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="flex items-start space-x-3">
             <input

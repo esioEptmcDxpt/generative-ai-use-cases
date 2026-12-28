@@ -24,6 +24,37 @@ FIXED_SYSTEM_PROMPT = f"""## About File Output
 - If the output file is an image file, the S3 URL output must be in Markdown format.
 """
 
+# The chat screens render \( \) and \[ \] and $$ as math; a single $ stays
+# text, so that prices do not turn into math
+MATH_SYSTEM_PROMPT = r"""## About Math
+- Write math as \( ... \) inline, and $$...$$ or \[ ... \] on their own lines (never a single $). Inside a table, write \lvert ... \rvert instead of |.
+"""
+
+CODE_INTERPRETER_PROMPT = f"""## About the Code Interpreter
+- The code interpreter runs in a sandbox of its own. Write the files you make there under `{WORKSPACE_DIR}` too, and upload them with `upload_file_to_s3_and_retrieve_s3_url` by the same path: it fetches them from the sandbox. Do not read them back with `readFiles` to deliver them.
+- The sandbox cannot reach the internet, so `pip install` fails. Use the libraries already installed.
+"""
+
+
+def get_code_interpreter_prompt(attachment_paths: list[str]) -> str:
+    """What the model needs to know to work on files with the code interpreter"""
+    prompt = CODE_INTERPRETER_PROMPT
+    prompt += "- matplotlib is set up to draw Japanese, Chinese and Korean text before your first code runs. Do not change the font or translate labels to avoid missing glyphs.\n"
+    if attachment_paths:
+        listed = "\n".join(f"  - `{path}`" for path in attachment_paths)
+        prompt += f"- The files the user attached are in the sandbox as they are. Open these rather than recreating them from the text you were shown:\n{listed}\n"
+    return prompt
+
+
+# Appended when the web search tool is enabled.
+# The acceptable use of the Web Search Tool requires that source citations and
+# links provided with each search result are retained and displayed to the user.
+WEB_SEARCH_SYSTEM_PROMPT = """## About Web Search
+- When a question depends on current information, use the web search tool before answering.
+- You MUST cite the sources you used. Write each citation as a Markdown link in the form `[title](url)`, and include the publication date when it is available.
+- Never present search results without their source links.
+"""
+
 
 def get_aws_credentials() -> dict[str, str]:
     """Get AWS credentials from environment or IAM role"""
@@ -55,12 +86,25 @@ def get_uv_environment() -> dict[str, str]:
     }
 
 
-def get_system_prompt(user_system_prompt: str = None) -> str:
+DOCUMENT_SEARCH_SYSTEM_PROMPT = """
+When a question may depend on the organization's own documents, search them with the search_documents tool before answering.
+Answer from what the documents say, and cite each document you use by copying its cite_as (a Markdown link) as it is.
+If the documents do not answer the question, say so instead of guessing.
+"""
+
+
+def get_system_prompt(user_system_prompt: str = None, web_search_enabled: bool = False, document_search_enabled: bool = False) -> str:
     """Combine user system prompt with fixed system prompt"""
+    prompts = []
     if user_system_prompt:
-        return f"{user_system_prompt}\n{FIXED_SYSTEM_PROMPT}"
-    else:
-        return FIXED_SYSTEM_PROMPT
+        prompts.append(user_system_prompt)
+    prompts.append(FIXED_SYSTEM_PROMPT)
+    prompts.append(MATH_SYSTEM_PROMPT)
+    if web_search_enabled:
+        prompts.append(WEB_SEARCH_SYSTEM_PROMPT)
+    if document_search_enabled:
+        prompts.append(DOCUMENT_SEARCH_SYSTEM_PROMPT)
+    return "\n".join(prompts)
 
 
 def extract_model_info(model_info: Any) -> tuple[str, str]:
@@ -105,6 +149,15 @@ def get_supported_cache_fields(model_id: str) -> list[str]:
     """Get supported cache fields for a model (removes CRI prefix before lookup)"""
     base_model_id = CRI_PREFIX_PATTERN.sub("", model_id)
     return SUPPORTED_CACHE_FIELDS.get(base_model_id, [])
+
+
+# Output token limit of each model, as the Converse path sets it (from CDK)
+MODEL_MAX_TOKENS: dict[str, int] = json.loads(os.environ.get("MODEL_MAX_TOKENS") or "{}")
+
+
+def get_max_tokens(model_id: str) -> int | None:
+    """The output token limit for a model, or None to leave Bedrock's default (4,096)"""
+    return MODEL_MAX_TOKENS.get(model_id)
 
 
 def supports_prompt_cache(model_id: str) -> bool:

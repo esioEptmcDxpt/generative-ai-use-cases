@@ -1,6 +1,12 @@
-import { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
+import { Request, Response } from 'express';
+import { requireUserName, requireUserSub, sendJson } from './utils/http';
 import { CreateMessagesRequest, ExtraData } from 'generative-ai-use-cases';
-import { batchCreateMessages, findChatById } from './repository';
+import { canAccessFile, fileBucketKey } from '@generative-ai-use-cases/common';
+import {
+  batchCreateMessages,
+  findChatById,
+  setChatUpdatedDate,
+} from './repository';
 
 const FILE_UPLOAD_BUCKET_NAME = process.env.BUCKET_NAME!;
 
@@ -92,86 +98,75 @@ const isValidFilterExtraData = (extra: ExtraData): boolean => {
   }
 };
 
-const isValidExtraData = (extra: ExtraData, bucketName: string): boolean => {
-  if (extra.source.type === 'json') {
-    return isValidFilterExtraData(extra);
+/**
+ * Shape check for one `extraData` entry. Returns the file bucket key for an
+ * S3 entry (checked against the sender afterwards), null for a valid filter
+ * entry, and false for anything else.
+ */
+const checkExtraData = (
+  extra: ExtraData,
+  bucketName: string
+): string | null | false => {
+  if (extra?.source?.type === 'json') {
+    return isValidFilterExtraData(extra) ? null : false;
   }
 
-  if (extra.source.type !== 's3') {
+  if (
+    extra?.source?.type !== 's3' ||
+    typeof extra.source.data !== 'string' ||
+    !extra.source.data.startsWith(
+      `https://${bucketName}.s3.${process.env.AWS_REGION}.amazonaws.com/`
+    )
+  ) {
     return false;
   }
 
-  return extra.source.data.startsWith(
-    `https://${bucketName}.s3.${process.env.AWS_REGION}.amazonaws.com/`
-  );
+  return fileBucketKey(extra.source.data, bucketName) ?? false;
 };
 
 export const handler = async (
-  event: APIGatewayProxyEvent
-): Promise<APIGatewayProxyResult> => {
-  try {
-    const req: CreateMessagesRequest = JSON.parse(event.body!);
-    const userId: string =
-      event.requestContext.authorizer!.claims['cognito:username'];
-    const chatId = event.pathParameters!.chatId!;
+  request: Request,
+  response: Response
+): Promise<void> => {
+  const req: CreateMessagesRequest = request.body ?? {};
+  const userId: string = requireUserName(request);
+  const chatId = request.params.chatId;
+  const invalidExtraData = () =>
+    sendJson(response, 400, { message: 'Invalid extraData' });
 
-    // Authorization check: Verify if the specified chat belongs to the user
-    const chat = await findChatById(userId, chatId);
-    if (chat === null) {
-      return {
-        statusCode: 403,
-        headers: {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*',
-        },
-        body: JSON.stringify({
-          message: 'You do not have permission to post messages in the chat.',
-        }),
-      };
-    }
+  // Authorization check: Verify if the specified chat belongs to the user
+  const chat = await findChatById(userId, chatId);
+  if (chat === null) {
+    return sendJson(response, 403, {
+      message: 'You do not have permission to post messages in the chat.',
+    });
+  }
 
-    if (req.messages) {
-      for (const message of req.messages) {
-        if (message.extraData && message.extraData.length > 0) {
-          for (const extra of message.extraData) {
-            if (!isValidExtraData(extra, FILE_UPLOAD_BUCKET_NAME)) {
-              return {
-                statusCode: 400,
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Access-Control-Allow-Origin': '*',
-                },
-                body: JSON.stringify({
-                  message: 'Invalid extraData',
-                }),
-              };
-            }
-          }
-        }
+  // Attachments must be the sender's own uploads.
+  for (const message of req.messages ?? []) {
+    for (const extra of message.extraData ?? []) {
+      const key = checkExtraData(extra, FILE_UPLOAD_BUCKET_NAME);
+      if (key === false) return invalidExtraData();
+      if (
+        key !== null &&
+        !canAccessFile({ caller: requireUserSub(request), key })
+      ) {
+        return invalidExtraData();
       }
     }
-
-    const messages = await batchCreateMessages(req.messages, userId, chatId);
-
-    return {
-      statusCode: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
-      },
-      body: JSON.stringify({
-        messages,
-      }),
-    };
-  } catch (error) {
-    console.log(error);
-    return {
-      statusCode: 500,
-      headers: {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
-      },
-      body: JSON.stringify({ message: 'Internal Server Error' }),
-    };
   }
+
+  const messages = await batchCreateMessages(req.messages, userId, chatId);
+
+  // The messages are already saved, so a failure here must not fail the
+  // request; the chat just keeps its previous position in the history.
+  try {
+    await setChatUpdatedDate(chat.id, chat.createdDate);
+  } catch (error) {
+    console.log('Failed to update updatedDate', error);
+  }
+
+  return sendJson(response, 200, {
+    messages,
+  });
 };

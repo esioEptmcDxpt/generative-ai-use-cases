@@ -1,5 +1,6 @@
 """Main FastAPI application for Generic AgentCore Runtime."""
 
+import asyncio
 import json
 import logging
 import traceback
@@ -8,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
 
 from src.agent import AgentManager
+from src.user_files import RuntimeConfigUnavailable, runtime_config, verified_user_sub
 from src.utils import clean_ws_directory, create_error_response, create_ws_directory
 
 # Configure root logger
@@ -70,12 +72,30 @@ async def invocations(request: Request):
         agent_session_id = request_data.get("session_id")
         agent_id = request_data.get("agent_id")
         code_execution_enabled = request_data.get("code_execution_enabled", False)
+        web_search_enabled = request_data.get("web_search_enabled", False)
+        document_search_enabled = request_data.get("document_search_enabled", False)
 
         # Validate required fields
         if not model_info:
             return create_error_response("Model information is required")
         if not prompt and not messages:
             return create_error_response("Either prompt or messages is required")
+
+        # The caller, from their id token. Output files are stored under it.
+        # Without a runtime config (local testing) uploads are skipped instead.
+        # The shared workspace is left alone on these early returns: other
+        # requests in this container may be using it.
+        try:
+            # SSM and JWKS reads are blocking calls; keep them off the event loop
+            # so other requests in this container are not stalled.
+            config = await asyncio.to_thread(runtime_config)
+        except RuntimeConfigUnavailable:
+            return create_error_response("The runtime is not configured yet. Please try again later.")
+        user_sub = None
+        if config:
+            user_sub = await asyncio.to_thread(verified_user_sub, request_data.get("id_token"), config.get("userPoolId"), config.get("userPoolClientId"))
+            if user_sub is None:
+                return create_error_response("Unauthorized")
 
         # Stream response
         async def generate():
@@ -90,6 +110,12 @@ async def invocations(request: Request):
                     session_id=agent_session_id or session_id,
                     agent_id=agent_id,
                     code_execution_enabled=code_execution_enabled,
+                    web_search_enabled=web_search_enabled,
+                    user_sub=user_sub,
+                    file_config=config,
+                    document_search_enabled=document_search_enabled,
+                    # Only a token verified above searches documents as its user
+                    id_token=request_data.get("id_token") if user_sub else None,
                 ):
                     yield chunk
             finally:

@@ -4,8 +4,10 @@ import { create } from 'zustand';
 const useScreenStore = create<{
   isAtBottom: boolean;
   isAtTop: boolean;
+  isScrolledUp: boolean;
   setIsAtBottom: (newIsAtBottom: boolean) => void;
   setIsAtTop: (newIsAtTop: boolean) => void;
+  setIsScrolledUp: (newIsScrolledUp: boolean) => void;
   scrollTopAnchor: HTMLDivElement | null;
   scrollBottomAnchor: HTMLDivElement | null;
   setScrollTopAnchor: (newScrollTopAnchor: HTMLDivElement | null) => void;
@@ -23,6 +25,14 @@ const useScreenStore = create<{
     set(() => {
       return {
         isAtTop: newIsAtTop,
+      };
+    });
+  };
+
+  const setIsScrolledUp = (newIsScrolledUp: boolean) => {
+    set(() => {
+      return {
+        isScrolledUp: newIsScrolledUp,
       };
     });
   };
@@ -48,8 +58,10 @@ const useScreenStore = create<{
   return {
     isAtBottom: false,
     isAtTop: false,
+    isScrolledUp: false,
     setIsAtBottom,
     setIsAtTop,
+    setIsScrolledUp,
     scrollTopAnchor: null,
     scrollBottomAnchor: null,
     setScrollTopAnchor,
@@ -57,12 +69,42 @@ const useScreenStore = create<{
   };
 });
 
+// The last known scroll position of the screen, to tell which way it moved.
+// Shared because the screen is one element used through several useScreen calls.
+let lastScrollTop = 0;
+
+const isScrollContainer = (el: HTMLElement): boolean => {
+  const overflowY = window.getComputedStyle(el).overflowY;
+  return overflowY === 'auto' || overflowY === 'scroll';
+};
+
+// Scroll the container that holds `anchor` to its top or bottom edge. The
+// anchors live in the `overflow-y-scroll` screen div in App.tsx; containers
+// with `overflow: hidden` are not treated as scroll containers.
+//
+// `anchor.scrollIntoView()` scrolls every scrollable ancestor, and that
+// includes the parent page when GenU is embedded in an iframe: sending a chat
+// message jumped the host page down (#1288). Setting `scrollTop` on the
+// container only moves GenU's own scroll area.
+export const scrollToEdge = (anchor: HTMLElement, edge: 'top' | 'bottom') => {
+  let container = anchor.parentElement;
+  while (container && !isScrollContainer(container)) {
+    container = container.parentElement;
+  }
+  const target =
+    container ?? document.scrollingElement ?? document.documentElement;
+  target.scrollTop = edge === 'top' ? 0 : target.scrollHeight;
+  return target;
+};
+
 const useScreen = () => {
   const {
     isAtBottom,
     isAtTop,
+    isScrolledUp,
     setIsAtBottom,
     setIsAtTop,
+    setIsScrolledUp,
     scrollTopAnchor,
     setScrollTopAnchor,
     scrollBottomAnchor,
@@ -80,9 +122,17 @@ const useScreen = () => {
       // Because the decimal point may be omitted, 1.0 is provided as a margin
       if (div.clientHeight + div.scrollTop + 1.0 >= div.scrollHeight) {
         setIsAtBottom(true);
+        setIsScrolledUp(false);
       } else {
         setIsAtBottom(false);
+        // Being away from the bottom does not mean that the user scrolled up.
+        // While an answer is written, new lines can arrive between scrolling to
+        // the bottom and its scroll event.
+        if (div.scrollTop < lastScrollTop) {
+          setIsScrolledUp(true);
+        }
       }
+      lastScrollTop = div.scrollTop;
 
       // When the top is reached, set isAtTop to true
       // Because the decimal point may be omitted, 1.0 is provided as a margin
@@ -92,7 +142,7 @@ const useScreen = () => {
         setIsAtTop(false);
       }
     },
-    [setIsAtBottom, setIsAtTop]
+    [setIsAtBottom, setIsAtTop, setIsScrolledUp]
   );
 
   // When the screen (defined in App.tsx) is set, set the scroll event listener
@@ -130,13 +180,14 @@ const useScreen = () => {
 
   const scrollToBottom = useCallback(() => {
     if (scrollBottomAnchor) {
-      scrollBottomAnchor.scrollIntoView();
+      lastScrollTop = scrollToEdge(scrollBottomAnchor, 'bottom').scrollTop;
+      setIsScrolledUp(false);
     }
-  }, [scrollBottomAnchor]);
+  }, [scrollBottomAnchor, setIsScrolledUp]);
 
   const scrollToTop = useCallback(() => {
     if (scrollTopAnchor) {
-      scrollTopAnchor.scrollIntoView();
+      scrollToEdge(scrollTopAnchor, 'top');
     }
   }, [scrollTopAnchor]);
 
@@ -145,6 +196,7 @@ const useScreen = () => {
     notifyScreen,
     isAtBottom,
     isAtTop,
+    isScrolledUp,
     setIsAtBottom,
     setIsAtTop,
     scrollTopAnchorRef,

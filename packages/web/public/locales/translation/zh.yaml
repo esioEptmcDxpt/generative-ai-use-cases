@@ -1,3 +1,33 @@
+admin:
+  active_users: 活跃用户
+  clear_filter: 显示全部用户
+  cost: 费用
+  cost_note: 费用按调用各模型的区域的 AWS 标价（按需，USD）计算，不包括折扣、Savings Plans 和免费套餐。实际费用请在 AWS Cost Explorer 中查看。
+  description: GenU 记录的所有用户的令牌用量。如需详细分析，请使用 CloudWatch Logs Insights 查询 Bedrock 模型调用日志。
+  download_csv: 下载 CSV
+  executions: 执行次数
+  filter_selected: '按所选 {{users}} 位用户汇总'
+  filtered_to_users: '正在显示所选 {{users}} 位用户的汇总'
+  last_active: 最后使用
+  last_n_days: '最近 {{days}} 天'
+  load_failed: 无法加载用量。
+  model: 模型
+  models_heading: 按模型
+  next: 下一页
+  no_price: 无价格
+  page_range: '第 {{from}}–{{to}} 位，共 {{total}} 位'
+  period: 期间
+  previous: 上一页
+  pricing_note: '{{date}} 的标价'
+  scope_note: 仅统计 GenU 随聊天消息保存的文本生成用量。不包括代理（Bedrock Agents、AgentCore）以及图像或视频生成。
+  search_users: 搜索用户
+  select_page: 选择本页的所有用户
+  title: 管理
+  tokens: 令牌（输入、输出和缓存）
+  too_many_selected: '最多可选择 {{max}} 位用户'
+  unpriced_models: '没有标价、未计入费用的模型：{{models}}'
+  user: 用户
+  users_heading: 按用户
 agent:
   drop_files: 拖放文件上传
   title: Agent 聊天
@@ -7,6 +37,12 @@ auth:
   title: Generative AI Use Cases on AWS
 chat:
   advanced_options: 高级选项
+  context_gauge_critical: 对话量即将达到上限。
+  context_gauge_help: 表示此对话在达到模型上限前还能继续多少。之前的消息和附件会随每条消息一起发送给模型。
+  context_gauge_label: '对话剩余 {{percent}}%'
+  context_gauge_new_chat: 开始新的聊天
+  context_gauge_warning: 对话越来越长了。
+  continue_output: 继续输出
   create_link: 创建链接
   create_link_message: 通过创建链接，您将向所有可以登录此应用程序的用户公开对话历史。
   create_system_prompt: 创建系统提示
@@ -17,12 +53,22 @@ chat:
   disclaimer: AI聊天的回答不一定总是正确的。请务必确认重要信息。
   drop_files: 请拖放文件
   history: 对话历史
+  history_last_30_days: 过去 30 天
+  history_last_7_days: 过去 7 天
+  history_pinned: 已置顶
+  history_today: 今天
+  history_yesterday: 昨天
   initialize: 初始化
+  more_actions: 更多操作
   open_link: 打开链接
+  pin: 置顶
+  pinned: 已置顶
   prompt_examples: 提示示例
+  rename: 重命名
   save: 保存
   saved_system_prompts: 已保存的系统提示
   search_by_title: 按标题搜索
+  set_default_system_prompt: 使用此系统提示开始新对话
   settings: 设置
   share: 分享
   share_conversation: 分享对话历史
@@ -30,6 +76,8 @@ chat:
   show_system_prompt: 显示系统提示
   system_prompt: 系统提示
   title: 聊天
+  unpin: 取消置顶
+  unset_default_system_prompt: 不再使用此系统提示开始新对话
 claude:
   SIO:
     prompt: |-
@@ -83,6 +131,7 @@ common:
   collapse: 折叠
   colon: ':'
   complete: 完成
+  copy_table: 复制表格
   create: 创建
   delete: 删除
   enter_text: 请输入
@@ -283,18 +332,38 @@ dialog:
     message: 如果离开此页面，您输入的内容将丢失。确定要离开吗？
     title: 未保存的更改
 drawer:
-  sub: 🚅ESIO ver.
+  add_to_sidebar: 添加到侧边栏
   ai_services: AI 服务
   builder_mode: 构建者模式
+  collapse_sidebar: 收起侧边栏
+  edit_favorites: 选择在侧边栏显示的用例
+  expand_sidebar: 展开侧边栏
   generative_ai: (生成式 AI)
+  mode_builder: 构建器
+  remove_from_sidebar: 从侧边栏移除
+  resize_sections: 调整区域高度（拖动，双击恢复）
+  resize_sidebar: 调整侧边栏宽度
+  sub: 🚅ESIO ver.
   tools: 工具
   use_cases: 用例
 error:
   streamingError:
     ACCESS_DENIED: 所选模型尚未启用。请在 Amazon Bedrock 控制台中启用该模型。
-    PAYLOAD_TOO_LARGE: 附件文件过大。请减小文件大小或附件数量后重试。
+    ATTACHMENTS_TOO_LARGE: 本次对话中的附件总大小过大，无法一起发送（总计约 22 MB）。之前附加的文件每次也会一起发送，并计入总大小。请移除或缩小新的附件，或开始新的对话。
+    ATTACHMENT_NOT_FOUND: 无法读取附加的文件，可能已被删除。请开始新的对话并重新附加该文件。
+    CONTEXT_TOO_LONG: 对话或附件过长，模型无法读取。请减少附件内容（页数、行数或工作表数）或开始新的对话。
+    DEPENDENCY_FAILED: 代理或知识库调用的资源（例如操作组的 Lambda 函数）发生错误。请检查其配置和日志，然后重试。
+    DOCUMENT_TOO_LARGE: 文档过大，无法发送。请拆分文档或减少内容后重试。
+    DUPLICATE_FILE_NAME: 本次对话中有多个同名文件（包括之前附加的文件）。请重命名文件后重新附加，或开始新的对话。
+    EMPTY_MESSAGE: 对话中包含空消息，无法继续。请开始新的对话。
+    IMAGE_DIMENSIONS_TOO_LARGE: 图片的宽度或高度过大。图片每边不能超过 8,000 像素（本次对话中的图片较多时，包括之前附加的图片在内，每边不能超过 3,000 像素）。请缩小图片后重新附加，或开始新的对话。
+    IMAGE_TOO_LARGE: 图片过大。每张图片不能超过 3.75 MB。
+    INVALID_FILE_NAME: 无法使用该文件名。请改为仅包含英文字母和数字的简短名称后重新附加。
+    PAYLOAD_TOO_LARGE: 附件总大小过大，无法发送。本次对话中之前附加的文件每次也会一起发送，并计入总大小。请移除或缩小新的附件，或开始新的对话。
     THROTTLING: 服务器当前流量较高。请稍后重试。
+    TOO_MANY_DOCUMENTS: 附加的文档过多。本次对话中之前附加的文档也会计入。请减少附件或开始新的对话。
     UNKNOWN_ERROR: 发生错误。请重试或联系管理员。
+    UNSUPPORTED_FILE_TYPE: 不支持此文件类型。
 feedback:
   additional_feedback: 如果您有其他反馈，请输入。(可选)
   reason_error: 请选择原因。
@@ -307,6 +376,9 @@ feedback:
 files:
   error:
     fileCountExceeded: 文件数量不能超过 {{maxCount}} 个。
+    fileCountExceededExceptPdf: 除 PDF 以外的文档不能超过 {{maxCount}} 个。
+    fileCountExceededInChat: 本次对话之前已附加 {{previousCount}} 个文档，一次对话最多可附加 {{maxCount}} 个文档。请减少附件或开始新的对话。
+    fileCountExceededInChatExceptPdf: 本次对话之前已附加 {{previousCount}} 个非 PDF 文档，一次对话最多可附加 {{maxCount}} 个非 PDF 文档。请减少附件或开始新的对话。
     fileSizeExceeded: 文件大小不能超过 {{maxSize}} MB。
     imageCountExceeded: 图片数量不能超过 {{maxCount}} 个。
     invalidExtension: '{{fileName}} 是不允许的扩展名。允许的扩展名为 {{acceptedExtensions}}。'
@@ -505,11 +577,18 @@ language:
   ja: 日语
   ko: 韩语
   zh: 中文
+maintenance:
+  description: 此环境暂时无法使用，请稍后再试。
+  title: 正在维护中
+
 meetingMinutes:
+  auto_detect_candidates: '自动检测候选: {{languages}}'
+  auto_detect_change: 在设置中更改
   auto_generate: 自动生成
   clear_minutes: 清除会议纪要
   custom_prompt: 自定义提示
   custom_prompt_placeholder: 输入用于生成会议纪要的自定义提示...
+  edit_in_writer: 在写作中编辑
   frequency: 生成频率
   frequency_10min: 每10分钟
   frequency_1min: 每分钟
@@ -580,9 +659,9 @@ navigation:
   promptOptimization: 提示优化
   ragChat: SIO-AI
   search: 文档搜索🔎
-  sub: 🚅ESIO ver.
   settings: 设置
   speechRecognition: 语音识别
+  sub: 🚅ESIO ver.
   summary: 摘要
   textGeneration: 文本生成
   translation: 翻译
@@ -617,13 +696,13 @@ rag:
       检索时发生错误。请确认以下内容：
       - cdk.json中指定的embeddingModelId是否在Amazon Bedrock ({{region}}) 中启用
     retrieving: 正在从Knowledge Base获取参考文档...
+  modelselect: AI模型选择
+  modelselectcan: 可以在选择框中选择AI模型
   noDocuments: >-
     未找到参考文档。请确认以下内容： - 目标文档是否已添加到Amazon Kendra的数据源中 - Amazon Kendra的数据源是否已同步 -
     尝试改变输入表达方式
-  notitledoc: 无标题文档 
   no_settings_found: 未找到设置。
-  modelselect: AI模型选择
-  modelselectcan: 可以在选择框中选择AI模型
+  notitledoc: 无标题文档 
   page: 页面
   please_refer: 请参考。
   ragcan: 可以进行 RAG (Retrieval Augmented Generation) 方法的聊天。
@@ -634,6 +713,18 @@ rag:
   strong: 全能型
   title: SIO-AI (AI文档检索系统)
   tr: ＜参考＞自2025年4月起更改名称。原名称：电力AI聊天
+research:
+  description: 使用网络搜索进行跨行业的各种研究任务，并创建详细的研究报告。
+  general_research: 一般调查
+  general_research_desc: 调查广泛领域的信息并提供综合分析
+  label: 研究
+  mini_research: 快速调查
+  mini_research_desc: 快速调查要点并提供简洁的答案
+  select_mode: 选择模式
+  start_conversation: 开始与研究代理对话
+  technical_research: 技术调查
+  technical_research_desc: 进行详细的技术调查和分析
+  title: 研究
 setting:
   ai_items:
     agent_name: Agent名称
@@ -656,13 +747,22 @@ setting:
     language_help: 可以更改显示语言
     rag_enabled: RAG (Amazon Kendra)已启用
     rag_kb_enabled: RAG (Knowledge Base)已启用
+    show_voice_input: 显示语音输入按钮
+    transcribe_languages: 语音识别自动检测语言
+    transcribe_languages_help: '当语音识别语言设置为"自动"时（会议记录、语音输入、文件转录），用于检测的候选语言。请选择 2 到 5 种。选择越多，短句越容易被识别为错误的语言。'
     version: 版本
     version_help: 参考generative-ai-use-cases的package.json中的version
-  recent_updates: 最近更新
+  release_notes: 发行说明
+  release_notes_unavailable: 此版本没有发行说明。
   signout: 退出登录
+  tabs:
+    account: 账户
+    general: 通用
+    system: 系统
+    usage: 使用量
   update:
-    message: GitHub上有更新。如果您想使用最新功能，请pull <0>generative-ai-use-cases</0>的main分支 并重新部署。
-  view_all_updates: 查看所有更新
+    message: '已发布新版本 {{version}}。请查看<0>发行说明</0>，并按照<1>更新方法</1>进行更新。'
+  view_all_release_notes: 查看所有发行说明
 shared:
   contact_admin: 请联系管理员。
   error: 错误
@@ -678,26 +778,64 @@ summarize:
   result_placeholder: 摘要将显示在这里
   text_to_summarize: 要摘要的文本
   title: 摘要
+trace_step:
+  current_time: 查看时间
+  input: 输入
+  other: '使用 {{tool}}'
+  prepare_tools: 准备工具
+  quoted: '“{{text}}”'
+  read_aws_docs: 阅读 AWS 文档
+  read_page: 读取页面
+  run_code: 运行代码
+  running: 运行中
+  search_aws_docs: 搜索 AWS 文档
+  subagent: 交给子代理
+  summary: '步骤：{{count}}'
+  update_plan: 更新计划
+  web_search: 搜索网络
 transcribe:
+  audio_source_lost: 由于音频源不再可用，转录已停止
   detailed_parameters: 详细参数
   direct_input: 直接输入
   direct_input_instruction: 请在下方"转录文本"区域中直接输入会议记录的源文本
   direct_input_placeholder: 请在此处输入会议记录的源文本...
   file_upload: 文件上传
+  job_delete: 删除
+  job_delete_confirmation: '要删除 {{fileName}} 的转录吗？转录结果也会被删除，且无法恢复。'
+  job_delete_error: 删除失败
+  job_deleted: '已删除 {{fileName}}'
+  job_expires: '保留至 {{date}}'
+  job_list: 任务列表
+  job_no_jobs: 没有转录任务
+  job_result_error: 获取转录结果失败
+  job_result_expired: 转录结果已被删除。
+  job_show_result: 显示结果
+  job_status_COMPLETED: 已完成
+  job_status_FAILED: 失败
+  job_status_IN_PROGRESS: 处理中
+  job_status_QUEUED: 排队中
   max_speakers: 最大发言人数
   max_speakers_help: 要识别的最大发言人数
   mic_input: 麦克风输入
+  reconnect_failed: 由于重新连接失败，转录已停止。请重新开始转录
+  reconnecting: 转录连接已中断，正在自动重新连接
   result_placeholder: 语音识别结果将显示在这里
+  retention_notice: 转录结束后将删除音频。结果会保留到删除任务为止。如有保留期限，每个任务会显示日期。
   screen_audio: 屏幕音频
   screen_audio_error: 屏幕音频错误：
   screen_audio_notice: 'Windows 的情况:选择「整个屏幕」选项卡，并启用「共享系统音频」。<br/>Mac 的情况:选择「Chrome Tab」，并启用「Also share tab audio」。<br/>Chrome 和 Edge 可以使用。Firefox 无法使用。'
   select_input_method: 请选择麦克风输入或文件上传
+  selected_files: '已选择 {{count}} 个文件'
   speaker_names: 发言人姓名（逗号分隔）
   speaker_recognition: 说话人识别
-  start_recording: 开始录音
-  stop_recording: 停止录音
+  start_bulk: '开始转录（{{count}} 个）'
+  start_recording: 开始转录
+  stop_recording: 停止转录
   supported_files: 支持mp3、mp4、wav、flac、ogg、amr、webm、m4a文件
   title: 语音识别
+  upload_error: 上传失败
+  upload_uploading: 上传中
+  upload_waiting: 等待中
 translate:
   additional_context: 附加上下文
   additional_context_placeholder: 您可以输入希望额外考虑的点（如随意程度等）
@@ -740,7 +878,6 @@ useCaseBuilder:
     reference_info_description: 指定URL自动获取作为文章参考的信息。 通过设置额外上下文，可以只提取您需要的信息。
     summarize_article: 摘要
     summarize_article_description: 为OGP（分享文章链接时显示的文章预览）总结文章。适当设置OGP可以在分享文章时正确传达文章概要。
-  builderMode: 构建者模式
   cancel: 取消
   create: 创建
   createDescription: 创建用例。请在预览中确认操作后再创建。创建后也可以编辑。
@@ -758,11 +895,12 @@ useCaseBuilder:
   enterPromptTemplate: 请输入提示模板
   enterTitle: 请输入标题
   error:
-    duplicate_select_options: '{{select:{{label}}}} 包含重复选项。'
-    empty_select_options: '{{select:{{label}}}} 包含空选项。'
-    missing_kb_text_form: 请在提示模板中包含用于输入Knowledge Base搜索查询的表单 {{text{{label}}}}。
+    duplicate_select_options: '{{placeholder}} 包含重复选项。'
+    empty_select_options: '{{placeholder}} 包含空选项。'
+    invalid_kb_filter: 'retrieveKnowledgeBase{{label}} 的筛选条件无效：{{message}}'
+    missing_kb_text_form: 请在提示模板中包含用于输入Knowledge Base搜索查询的表单 {{placeholder}}。
     missing_select_options: '{{select}} 未设置选项。请按照 {{select:标签:选项1,选项2}} 格式设置。'
-    missing_text_form: 请在提示模板中包含用于输入Amazon Kendra搜索查询的表单 {{text{{label}}}}。
+    missing_text_form: 请在提示模板中包含用于输入Amazon Kendra搜索查询的表单 {{placeholder}}。
     rag_kendra_not_enabled: 提示模板中指定了 {{retrieveKendra}}，但GenU中未启用RAG聊天(Amazon Kendra)。
     rag_knowledge_base_not_enabled: 提示模板中指定了 {{retrieveKnowledgeBase}}，但GenU中未启用RAG聊天(Knowledge Base)。
   favorites: 收藏
@@ -848,6 +986,10 @@ useCaseBuilder:
         {{text:问题}}
         </问题>
       title: 简单RAG
+    retrieveKnowledgeBaseFilterDescription: >-
+      在标签后加上元数据 JSON，即可只检索元数据符合条件的文档（见下例）。只写值表示等于，写运算符表示比较。可用的运算符有 equals、notEquals、greaterThan、greaterThanOrEquals、lessThan、lessThanOrEquals、in、notIn、startsWith、stringContains 和 listContains。文档必须满足所有条件，并且在管理员设置的筛选条件之上生效。
+    retrieveKnowledgeBaseFilterExample:
+      title: 按元数据筛选的示例
     selectPlaceholderDescription: >-
       {{select}} 是用于定义选择框的占位符。 {{select}} 不能省略标签和选项。 必须按照 {{select:标签:选项1,选项2}}
       格式编写。 选项以逗号分隔定义。如果不想显示标签，可以使用 {{select::选项1,选项2}} 这样的空字符标签。(空字符标签与无标签不同。)
@@ -894,6 +1036,7 @@ useCaseBuilder:
   modelNotFixedDescription: 显示模型选择UI，用户可以自由选择模型。
   myUseCases: 我的用例
   noMyUseCases: 没有我的用例。
+  noPublicUseCases: 还没有公开的用例。
   noUpdateContent: 没有更新内容
   noUserInput: 用例不接受用户输入。请在提示模板中添加占位符或打开文件附件。
   notExistOrNotShared: 此用例不存在或未共享。
@@ -904,6 +1047,8 @@ useCaseBuilder:
   promptTemplate: 提示模板
   promptTemplateHint: 不能创建不接受用户输入的用例。请在提示模板中定义占位符或打开文件附件。
   promptTemplatePlaceholder: 关于如何编写提示模板，请参阅"帮助"或"示例集"。
+  publicUseCases: 公开的用例
+  publicUseCasesDescription: 用户共享的用例。所有可以登录此应用的用户都可以使用。
   recentlyUsed: 使用历史
   resultPlaceholder: 结果将显示在这里
   returnToTop: 返回首页
@@ -988,9 +1133,14 @@ videoAnalyzer:
 voiceChat:
   close: 结束会话
   default_system_prompt: 您是一个AI助手。
+  gender:
+    feminine: 偏女性的声音
+    masculine: 偏男性的声音
   im_listening: 请说话
+  multilingual: 多语言
   start: 开始会话
   title: 语音聊天
+  voice: 语音
 webcontent:
   additional_context: 附加上下文
   additional_context_placeholder: 您可以输入希望额外考虑的点（例如：进行摘要）
@@ -1070,6 +1220,7 @@ writer:
   saved: 已保存
   saving: 保存中
   system: 系统
+  table: 表格
   textEditorDescription: 此编辑器可作为普通文本编辑器使用。支持粗体、斜体、列表、标题等基本格式设置。还显示写作过程中的字符数。
   title: 写作
   tutorial: 教程

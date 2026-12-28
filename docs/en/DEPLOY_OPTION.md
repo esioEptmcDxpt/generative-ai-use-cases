@@ -2,11 +2,9 @@
 
 ## Configuration Method
 
-GenU allows you to change settings in parameter.ts or through AWS CDK context.
+GenU is configured in [packages/cdk/parameter.ts](/packages/cdk/parameter.ts). The examples on this page use parameter.ts.
 
-**Since you can define settings for multiple environments, it is recommended to use parameter.ts when building a new environment. For backward compatibility, parameters are retrieved in the order of context > parameter.ts.**
-
-**When using Context: While CDK context can be specified with '-c', this won't trigger frontend builds since no code changes are made. For this asset, it's recommended to change all settings in cdk.json.**
+**You can define settings for multiple environments in parameter.ts, and TypeScript type checking catches wrong parameter names and values (in cdk.json, a misspelled key is silently ignored). Updates also cause fewer conflicts in cdk.json. If the environment specified by `env` is defined in parameter.ts, only the values in parameter.ts are used and the parameters in cdk.json are ignored. To move existing settings from cdk.json, see [Update](./UPDATE.md#moving-settings-from-cdkjson-to-parameterts).**
 
 ### How to change parameter.ts values
 
@@ -61,17 +59,16 @@ npm run web:devw
 npm run web:devw --env=dev2
 ```
 
-### How to change cdk.json values
+### Existing deployments configured in cdk.json
 
-Change values under the context in [packages/cdk/cdk.json](/packages/cdk/cdk.json) to configure settings. For example, setting `"ragEnabled": true` enables the RAG chat use case. After setting context values, redeploy with the following command to apply the settings:
-
-```bash
-npm run cdk:deploy
-```
+Deployments whose environment is not defined in parameter.ts still read the parameters from the `context` of [packages/cdk/cdk.json](/packages/cdk/cdk.json). The parameter names and values are the same as in parameter.ts, written as JSON (for example `"ragEnabled": true`). We recommend moving them to parameter.ts (see [Update](./UPDATE.md#moving-settings-from-cdkjson-to-parameterts)).
 
 ## Use Case Configuration
 
 ### Enabling RAG Chat (Amazon Kendra) Use Case
+
+> [!IMPORTANT]
+> Amazon Kendra entered maintenance mode on June 30, 2026, and has not accepted new customers since July 30, 2026 ([Amazon Kendra availability change](https://docs.aws.amazon.com/kendra/latest/dg/kendra-availability-change.html)). For new RAG chat deployments, we recommend the Knowledge Base option. To avoid fixed vector store costs, set `ragKnowledgeBaseStorageType` to `s3vectors`.
 
 Set `ragEnabled` to `true`. (Default is `false`)
 
@@ -87,18 +84,6 @@ const envs: Record<string, Partial<StackInput>> = {
     kendraIndexLanguage: 'en',
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "ragEnabled": true,
-    "kendraIndexLanguage": "en"
-  }
-}
 ```
 
 After making changes, redeploy with `npm run cdk:deploy` to apply the changes. Data stored in `/packages/cdk/rag-docs/docs` will be automatically uploaded to the S3 bucket for Kendra data source. (Note that files starting with `logs` will not be synchronized.)
@@ -134,18 +119,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "kendraIndexArn": "<Kendra Index ARN>",
-    "kendraDataSourceBucketName": "<Kendra S3 Data Source Bucket Name>"
-  }
-}
-```
-
 After making changes, redeploy with `npm run cdk:deploy` to apply the changes.
 
 The `<Kendra Index ARN>` has the following format:
@@ -169,6 +142,17 @@ Use `ragKnowledgeBaseStorageType` to select the vector store backend. (Default i
 
 - `opensearch`: Use OpenSearch Serverless (existing behavior)
 - `s3vectors`: Use Amazon S3 Vectors (low cost, no fixed fees)
+- `managed`: Use an Amazon Bedrock Managed Knowledge Base (no vector store; Bedrock manages the embedding and reranking models)
+
+With `managed`, no vector store (OpenSearch Serverless / S3 Vectors) is created, and Bedrock stores the vectors, embeds the documents, and runs hybrid search and reranking ([Build a managed knowledge base](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html)). Note the following.
+
+- `embeddingModelId` is not used. Enabling `ragKnowledgeBaseAdvancedParsing`, `ragKnowledgeBaseBinaryVector` or `ragKnowledgeBaseStandbyReplicas` fails the deployment (document parsing is built into the managed knowledge base)
+- The metadata filters `startsWith` and `stringContains` are not supported, and the RAG chat filter does not offer them. Implicit filters (`implicitFilters`) are not used
+- Metadata values can be strings, numbers and string lists only. A document whose metadata file has a boolean (`true` / `false`) fails to ingest. The sample documents are uploaded without their boolean attribute (`is_public`), and the RAG chat does not show boolean filters
+- When `rerankingModelId` is set, that model is used instead of the built-in reranking
+- With `ragKnowledgeBaseSyncSchedule: 'daily'`, the data source syncs automatically once a day (at an off-peak time AWS chooses; the time cannot be set), so documents added to, changed in or removed from S3 are picked up without starting a sync by hand. The default is `'none'` (no automatic sync)
+- It is available in a limited set of Regions. `modelRegion` must be one of the [supported Regions](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-managed-regions.html). In AWS GovCloud (US-West), the service-managed embedding model is not available, so this setting cannot create one there
+- Changing the type (from `opensearch` / `s3vectors` to `managed`, or back) recreates the knowledge base, so its data is ingested again
 
 **Edit [parameter.ts](/packages/cdk/parameter.ts)**
 
@@ -177,34 +161,15 @@ Use `ragKnowledgeBaseStorageType` to select the vector store backend. (Default i
 const envs: Record<string, Partial<StackInput>> = {
   dev: {
     ragKnowledgeBaseEnabled: true,
-    ragKnowledgeBaseStorageType: 'opensearch', // 'opensearch' or 's3vectors'
+    ragKnowledgeBaseStorageType: 'opensearch', // 'opensearch', 's3vectors' or 'managed'
     ragKnowledgeBaseId: 'XXXXXXXXXX',
     ragKnowledgeBaseStandbyReplicas: false,
     ragKnowledgeBaseAdvancedParsing: false,
     ragKnowledgeBaseAdvancedParsingModelId:
-      'anthropic.claude-3-sonnet-20240229-v1:0',
+      'global.anthropic.claude-sonnet-4-6',
     embeddingModelId: 'amazon.titan-embed-text-v2:0',
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "ragKnowledgeBaseEnabled": true,
-    "ragKnowledgeBaseStorageType": "opensearch", // "opensearch" or "s3vectors"
-    "ragKnowledgeBaseId": "XXXXXXXXXX",
-    "ragKnowledgeBaseStandbyReplicas": false,
-    "ragKnowledgeBaseAdvancedParsing": false,
-    "ragKnowledgeBaseAdvancedParsingModelId": "anthropic.claude-3-sonnet-20240229-v1:0",
-    "embeddingModelId": "amazon.titan-embed-text-v2:0",
-    "rerankingModelId": "amazon.rerank-v1:0",
-    "queryDecompositionEnabled": true
-  }
-}
 ```
 
 `ragKnowledgeBaseStandbyReplicas` relates to the redundancy of automatically created OpenSearch Serverless:
@@ -252,9 +217,11 @@ After deployment is complete, follow these steps to sync the Knowledge Base Data
 1. Open the [Knowledge Base console](https://console.aws.amazon.com/bedrock/home#/knowledge-bases)
 2. Click on generative-ai-use-cases-jp
 3. Select s3-data-source and click Sync
-4. Select web-crawler-data-source and click Sync
 
-When the Status of each data source becomes Available, the process is complete. Files stored in S3 and web pages fetched by the Web Crawler have been ingested and can be searched through the Knowledge Base.
+When the Status becomes Available, the process is complete. Files stored in S3 have been ingested and can be searched through the Knowledge Base.
+
+> [!NOTE]
+> Starting September 30, 2026, connectors such as Web Crawler can no longer be newly created on customer-managed knowledge bases, so the sample web-crawler-data-source is no longer created. See the [Web Crawler data source documentation](https://docs.aws.amazon.com/bedrock/latest/userguide/webcrawl-data-source-connector.html) for details.
 
 > [!NOTE]
 > After enabling RAG Chat (Knowledge Base), if you want to disable it again, set `ragKnowledgeBaseEnabled: false` and redeploy. This will disable RAG Chat (Knowledge Base), but the `RagKnowledgeBaseStack` itself will remain. To completely remove it, open the management console and delete the `RagKnowledgeBaseStack` stack from CloudFormation in the modelRegion.
@@ -265,9 +232,8 @@ You can enable the [Advanced Parsing feature](https://docs.aws.amazon.com/bedroc
 
 - `ragKnowledgeBaseAdvancedParsing`: Set to `true` to enable Advanced Parsing
 - `ragKnowledgeBaseAdvancedParsingModelId`: Specify the model ID used for extracting information
-  - Supported models (as of 2024/08)
-    - `anthropic.claude-3-sonnet-20240229-v1:0`
-    - `anthropic.claude-3-haiku-20240307-v1:0`
+  - Claude, Amazon Nova and Llama 4 vision models can be used ([Supported models and Regions for parsing](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-supported.html))
+  - Specify either a model ID available in `modelRegion` or a cross-Region inference profile ID such as `global.anthropic.claude-sonnet-4-6` (default) or `jp.anthropic.claude-sonnet-4-6`. Choose a Region-scoped profile (`us.` / `eu.` / `jp.` ...) if documents must not leave a geography.
 
 **Edit [parameter.ts](/packages/cdk/parameter.ts)**
 
@@ -280,26 +246,10 @@ const envs: Record<string, Partial<StackInput>> = {
     ragKnowledgeBaseStandbyReplicas: false,
     ragKnowledgeBaseAdvancedParsing: true,
     ragKnowledgeBaseAdvancedParsingModelId:
-      'anthropic.claude-3-sonnet-20240229-v1:0',
+      'global.anthropic.claude-sonnet-4-6',
     embeddingModelId: 'amazon.titan-embed-text-v2:0',
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "ragKnowledgeBaseEnabled": true,
-    "ragKnowledgeBaseId": "XXXXXXXXXX",
-    "ragKnowledgeBaseStandbyReplicas": false,
-    "ragKnowledgeBaseAdvancedParsing": true,
-    "ragKnowledgeBaseAdvancedParsingModelId": "anthropic.claude-3-sonnet-20240229-v1:0",
-    "embeddingModelId": "amazon.titan-embed-text-v2:0"
-  }
-}
 ```
 
 #### Changing Chunking Strategy
@@ -344,7 +294,7 @@ To apply changes, follow these steps to delete and recreate the existing Knowled
 
 With the deletion of RagKnowledgeBaseStack, **the S3 bucket for RAG chat and the RAG files stored in it will be deleted**.
 If you have uploaded RAG files to the S3 bucket, back them up and upload them again after redeployment.
-Also, follow the previously mentioned steps to sync the Data sources (s3-data-source, web-crawler-data-source) again.
+Also, follow the previously mentioned steps to sync the Data source (s3-data-source) again.
 
 #### How to check OpenSearch Service Index in the management console
 
@@ -364,8 +314,8 @@ After saving, wait a moment and try accessing again.
 
 Filter settings can be configured in [packages/common/src/custom/rag-knowledge-base.ts](/packages/common/src/custom/rag-knowledge-base.ts). Customize as needed.
 
-- `dynamicFilters`: Dynamically creates and applies filters on the application side. (Example: Creating and applying filters based on user attributes such as department) Currently only supports Claude Sonnet 3.5. (Throttling may occur due to quotas) You can also map Cognito Groups or SAML IdP Groups to Attributes for use. (See [SAML Integration with Microsoft Entra ID](./SAML_WITH_ENTRA_ID.md) for details)
-- `implicitFilters`: If specified, the LLM creates and applies filters for the specified metadata based on the user's question. (Example: Filtering by year mentioned in the user's question to search only data from that year) If an empty array, no filters are applied.
+- `dynamicFilters`: Dynamically creates and applies filters on the application side. (Example: Creating and applying filters based on user attributes such as department) You can also map Cognito Groups or SAML IdP Groups to Attributes for use. (See [SAML Integration with Microsoft Entra ID](./SAML_WITH_ENTRA_ID.md) for details)
+- `implicitFilters`: If specified, the LLM creates and applies filters for the specified metadata based on the user's question. (Example: Filtering by year mentioned in the user's question to search only data from that year) If an empty array, no filters are applied. The filter is built by the model in `ragKnowledgeBaseImplicitFilterModelId` (default `global.anthropic.claude-sonnet-5-5`), which must be an Anthropic Claude model enabled in the `modelRegion` region. When you use an existing Knowledge Base with `ragKnowledgeBaseId`, GenU does not create the Knowledge Base service role, so if you specify an inference profile, add `bedrock:GetInferenceProfile` for that profile to your Knowledge Base service role. (Throttling may occur due to quotas)
 - `hiddenStaticExplicitFilters`: Applies filters at the application level. (Example: Excluding data classified as secret)
 - `userDefinedExplicitFilters`: Defines filters displayed in the application UI.
 
@@ -398,17 +348,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agentEnabled": true
-  }
-}
-```
-
 #### Customizing Agent Foundation Model
 
 You can customize the foundation model used by Code Interpreter and Search Agent. By default, `global.anthropic.claude-sonnet-4-6` is used.
@@ -424,17 +363,6 @@ const envs: Record<string, Partial<StackInput>> = {
     agentFoundationModel: 'global.anthropic.claude-sonnet-4-6',
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agentFoundationModel": "global.anthropic.claude-sonnet-4-6"
-  }
-}
 ```
 
 #### Deploying Search Agent
@@ -465,20 +393,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agentEnabled": true,
-    "searchAgentEnabled": true,
-    "searchEngine": "Brave" or "Tavily",
-    "searchApiKey": "<Search Engine API Key>"
-  }
-}
-```
-
 After making changes, redeploy with `npm run cdk:deploy` to apply the changes. This will deploy the default search engine Agent.
 
 > [!NOTE]
@@ -505,23 +419,6 @@ const envs: Record<string, Partial<StackInput>> = {
     ],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agents": [
-      {
-        "displayName": "MyCustomAgent",
-        "agentId": "XXXXXXXXX",
-        "aliasId": "YYYYYYYY"
-      }
-    ]
-  }
-}
 ```
 
 You can also modify `packages/cdk/lib/construct/agent.ts` to define new Agents. If you use Agents defined in CDK, set `agentEnabled: true`.
@@ -559,24 +456,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "agentEnabled": true,
-    "agents": [
-      {
-        "displayName": "Knowledge Base",
-        "agentId": "XXXXXXXXX",
-        "aliasId": "YYYYYYYY"
-      }
-    ]
-  }
-}
-```
-
 #### Displaying Agents Inline
 
 By default, Agents can be selected from within the "Agent Chat" use case. By enabling the inline display option, the "Agent Chat" use case will no longer be displayed, and all available Agents will be displayed like other use cases. Set `inlineAgents` to `true` when you have valid Agents.
@@ -592,24 +471,13 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "inlineAgents": true
-  }
-}
-```
-
 ### Enabling Research Agent Use Case
 
 The Research Agent provides advanced research capabilities using web search and AWS documentation search.
 
 #### Prerequisites
 
-- **Brave Search API Key (Required)**: Obtain from AWS Marketplace
+- **Web search**: A Brave Search API key (obtain from AWS Marketplace), or `researchAgentWebSearchEnabled: true` for the AgentCore Web Search Tool, which needs no API key
 - **Tavily API Key (Optional)**: For additional search capabilities
 
 > [!TIP]
@@ -623,28 +491,24 @@ const envs: Record<string, Partial<StackInput>> = {
     researchAgentEnabled: true,
     researchAgentBraveApiKey: 'YOUR_BRAVE_API_KEY',
     researchAgentTavilyApiKey: '', // Optional
+    researchAgentWebSearchEnabled: true, // Optional
+    researchAgentWebSearchExcludeDomains: ['example.com'], // Optional
   },
 };
 ```
 
-#### Configuration Example in cdk.json
+- `researchAgentWebSearchEnabled`: Adds a web search tool that uses the Amazon Bedrock AgentCore Web Search Tool, alongside Brave Search and Tavily. No API key is needed, and search queries are processed within AWS.
+- `researchAgentWebSearchExcludeDomains`: Domains excluded from the web search results. They apply to every search, and the agent cannot change them.
 
-```json
-{
-  "context": {
-    "researchAgentEnabled": true,
-    "researchAgentBraveApiKey": "YOUR_BRAVE_API_KEY",
-    "researchAgentTavilyApiKey": ""
-  }
-}
-```
+> [!NOTE]
+> The Regions and pricing of the Web Search Tool are the same as in [Enabling the Web Search Tool](#enabling-the-web-search-tool) of the Agent Builder. The Research Agent's runtime must be in a supported Region.
 
 For detailed instructions, see the [Research Agent Deployment Guide](./DEPLOY_RESEARCH_USECASE.md).
 
 ### Enabling MCP Chat Use Case
 
 > [!WARNING]
-> The MCP Chat use case has been deprecated. Please use the AgentCore use case for MCP utilization. The MCP chat use case is scheduled for complete removal in v6.
+> The MCP Chat use case has been deprecated. Please use the AgentCore use case for MCP utilization.
 
 [MCP (Model Context Protocol)](https://modelcontextprotocol.io/introduction) is a protocol that connects LLM models with external data and tools.
 In GenU, we provide chat use cases that execute MCP-compliant tools using [Strands Agents](https://strandsagents.com/latest/).
@@ -658,17 +522,6 @@ const envs: Record<string, Partial<StackInput>> = {
     mcpEnabled: true,
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "mcpEnabled": true
-  }
-}
 ```
 
 The MCP servers to be used are defined in [packages/cdk/mcp-api/mcp.json](/packages/cdk/mcp-api/mcp.json).
@@ -723,36 +576,6 @@ const envs: Record<string, Partial<StackInput>> = {
     ],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "flows": [
-      {
-        "flowId": "XXXXXXXXXX",
-        "aliasId": "YYYYYYYYYY",
-        "flowName": "WhatIsItFlow",
-        "description": "This flow searches the web for any keyword and returns an explanation. Please enter text"
-      },
-      {
-        "flowId": "ZZZZZZZZZZ",
-        "aliasId": "OOOOOOOOOO",
-        "flowName": "RecipeFlow",
-        "description": "Creates a recipe based on the given JSON.\nPlease enter like {\"dish\": \"curry rice\", \"people\": 3}."
-      },
-      {
-        "flowId": "PPPPPPPPPP",
-        "aliasId": "QQQQQQQQQQQ",
-        "flowName": "TravelPlanFlow",
-        "description": "Creates a travel plan based on the given array.\nPlease enter like [{\"place\": \"Tokyo\", \"day\": 3}, {\"place\": \"Osaka\", \"day\": 2}]."
-      }
-    ]
-  }
-}
 ```
 
 ### Enabling AgentCore Use Case
@@ -824,30 +647,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-
-{
-  "context": {
-    "createGenericAgentCoreRuntime": true,
-    "agentCoreRegion": "us-west-2",
-    "agentCoreGatewayArns": [
-      "arn:aws:bedrock-agentcore:us-west-2:<account>:gateway/<gateway-id>"
-    ],
-    "agentCoreExternalRuntimes": [
-      {
-        "name": "AgentCore1",
-        "display_name": "Customer Support Agent",
-        "description": "An agent that responds to customer inquiries.",
-        "arn": "arn:aws:bedrock-agentcore:us-west-2:<account>:runtime/agent-core1-xxxxxxxx"
-      }
-    ]
-  }
-}
-```
-
 > [!NOTE]
 > After enabling AgentCore use case settings, if you want to disable them again, you can disable the AgentCore use case by setting `createGenericAgentCoreRuntime: false` and redeploying, but the `AgentCoreStack` itself will remain. You can completely remove it by opening the Management Console and deleting the `AgentCoreStack` stack from CloudFormation in the `agentCoreRegion`.
 
@@ -891,19 +690,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "createGenericAgentCoreRuntime": true,
-    "agentCoreVpcId": "vpc-xxxxxxxxx",
-    "agentCoreSubnetIds": ["subnet-xxxxxxxxx", "subnet-yyyyyyyyy"]
-  }
-}
-```
-
 > [!WARNING]
 > When using VPC mode, security groups are not automatically deleted when AgentCore Runtime is deleted due to changes such as from PRIVATE to PUBLIC. This is because AWS-managed ENIs created by AgentCore Runtime reference the security groups, making them undeletable by CloudFormation. After deleting AgentCore Runtime, wait for the managed ENIs to be automatically deleted, then manually delete the security groups. The security group IDs that need to be deleted are displayed in the CloudFormation outputs. Note: if the initial deployment fails (e.g., unsupported AZ), the security group may also remain and need to be cleaned up manually.
 
@@ -921,6 +707,33 @@ By specifying the Gateway ARN in `agentCoreGatewayArns`, an IAM policy following
 After configuration, use `mcp-proxy-for-aws` in the MCP settings to specify the endpoint.
 For details, refer to the [mcp-proxy-for-aws documentation](https://github.com/aws/mcp-proxy-for-aws).
 
+#### Enabling the Web Search Tool
+
+Enabling `agentBuilderWebSearchEnabled` adds a web search tool backed by the Web Search Tool of Amazon Bedrock AgentCore, and users can choose whether each Agent uses it.
+No API key is required and search queries are processed within AWS (zero data egress).
+
+The Agent calls the AgentCore Web Search API (`InvokeWebSearch`) directly, so no Gateway or other additional resources are created. The Agent can narrow each search by domain and publication date.
+
+`agentBuilderWebSearchExcludeDomains` lets you specify domains to exclude from search results. The list is applied to every search and cannot be changed by the Agent.
+The exclusion applies to the pages returned by the search. It does not stop an answer from including a URL that appears in the text of another page, or one that the model already knows.
+
+When `agentBuilderWebSearchEnabled` is disabled, the web search option is not shown in the agent builder. Leave it disabled if your organization does not allow web search.
+
+It also works in closed network mode (`closedNetworkMode`), through the AgentCore VPC endpoint.
+
+> [!NOTE]
+> The Web Search Tool is only available in some Regions. `agentCoreRegion` (or `modelRegion` when it is not specified) must be a supported Region. See the [Web Search Tool documentation](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-connector-web-search-tool.html) for the supported Regions (as of November 2026: Tokyo, N. Virginia, Ohio, Oregon, Sydney and Ireland).
+
+> [!NOTE]
+> Web Search is charged based on the number of search queries. See the [Amazon Bedrock AgentCore pricing page](https://aws.amazon.com/bedrock/agentcore/pricing/) for details.
+
+> [!IMPORTANT]
+> Under the acceptable use terms of Web Search, when you surface output that uses search results to your end users, you **must retain and display the source citations and links** provided with each result. See [Acceptable use](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-connector-web-search-tool.html) for details.
+> To meet this requirement, an Agent with web search enabled automatically receives a system prompt that instructs it to cite sources as Markdown links. The system prompt entered by the user is preserved as is.
+
+> [!NOTE]
+> When you also enable a search MCP such as `tavily-search`, the Agent decides which tool to use. If you want a specific split, state it in the system prompt (for example, Web Search for sensitive queries and Tavily for deeper research).
+
 **Edit [parameter.ts](/packages/cdk/parameter.ts)**
 
 ```typescript
@@ -936,21 +749,13 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
+#### Document search tool
 
-```json
-// cdk.json
+With both `agentBuilderEnabled` and `ragKnowledgeBaseEnabled`, the agent settings offer "Enabling document search". An agent with it on searches the documents of the RAG chat (Knowledge Base) only when a question needs them, and cites them as Markdown links. There is nothing else to configure.
 
-{
-  "context": {
-    "agentBuilderEnabled": true,
-    "agentCoreRegion": "us-west-2",
-    "agentCoreGatewayArns": [
-      "arn:aws:bedrock-agentcore:us-west-2:<account>:gateway/<gateway-id>"
-    ]
-  }
-}
-```
+- The search runs in a GenU Lambda function and always applies the same filters as the RAG chat (`hiddenStaticExplicitFilters` and the filters built from the user's id token). An agent finds only the documents that its user may see in the RAG chat, also when another user uses a public agent
+- The AgentCore runtime calls the function with the user's id token. The runtime has no permission to search the Knowledge Base itself
+- Cited links work as in the RAG chat and open the documents
 
 ### Enabling Voice Chat Use Case
 
@@ -986,10 +791,13 @@ As of 2025/03, the multimodal models are:
 "anthropic.claude-3-opus-20240229-v1:0",
 "anthropic.claude-3-sonnet-20240229-v1:0",
 "anthropic.claude-3-haiku-20240307-v1:0",
+"global.anthropic.claude-opus-5-5",
 "global.anthropic.claude-opus-5",
+"global.anthropic.claude-haiku-5-5",
 "global.anthropic.claude-opus-4-8",
 "global.anthropic.claude-opus-4-7",
 "global.anthropic.claude-opus-4-6-v1",
+"global.anthropic.claude-sonnet-5-5",
 "global.anthropic.claude-sonnet-5",
 "global.anthropic.claude-fable-5",
 "global.anthropic.claude-sonnet-4-6",
@@ -997,10 +805,13 @@ As of 2025/03, the multimodal models are:
 "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
 "global.anthropic.claude-haiku-4-5-20251001-v1:0",
 "global.anthropic.claude-sonnet-4-20250514-v1:0",
+"us.anthropic.claude-opus-5-5",
 "us.anthropic.claude-opus-5",
+"us.anthropic.claude-haiku-5-5",
 "us.anthropic.claude-opus-4-8",
 "us.anthropic.claude-opus-4-7",
 "us.anthropic.claude-opus-4-6-v1",
+"us.anthropic.claude-sonnet-5-5",
 "us.anthropic.claude-sonnet-5",
 "us.anthropic.claude-sonnet-4-6",
 "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
@@ -1013,7 +824,9 @@ As of 2025/03, the multimodal models are:
 "us.anthropic.claude-3-opus-20240229-v1:0",
 "us.anthropic.claude-3-sonnet-20240229-v1:0",
 "us.anthropic.claude-3-haiku-20240307-v1:0",
+"eu.anthropic.claude-opus-5-5",
 "eu.anthropic.claude-opus-5",
+"eu.anthropic.claude-haiku-5-5",
 "eu.anthropic.claude-opus-4-8",
 "eu.anthropic.claude-opus-4-7",
 "eu.anthropic.claude-opus-4-6-v1",
@@ -1031,6 +844,8 @@ As of 2025/03, the multimodal models are:
 "apac.anthropic.claude-3-sonnet-20240229-v1:0",
 "apac.anthropic.claude-3-5-sonnet-20240620-v1:0",
 "apac.anthropic.claude-3-5-sonnet-20241022-v2:0",
+"jp.anthropic.claude-opus-5-5",
+"jp.anthropic.claude-haiku-5-5",
 "jp.anthropic.claude-opus-4-8",
 "jp.anthropic.claude-opus-4-7",
 "jp.anthropic.claude-sonnet-4-5-20250929-v1:0",
@@ -1055,6 +870,22 @@ As of 2025/03, the multimodal models are:
 "apac.amazon.nova-lite-v1:0",
 "jp.amazon.nova-2-lite-v1:0",
 "global.amazon.nova-2-lite-v1:0",
+"global.openai.gpt-6.1-sol",
+"us.openai.gpt-6.1-sol",
+"global.openai.gpt-6.1-terra",
+"us.openai.gpt-6.1-terra",
+"global.openai.gpt-6-sol",
+"us.openai.gpt-6-sol",
+"global.openai.gpt-6-luna",
+"us.openai.gpt-6-luna",
+"global.openai.gpt-6-astra",
+"us.openai.gpt-6-astra",
+"global.openai.gpt-5.6-sol",
+"us.openai.gpt-5.6-sol",
+"global.openai.gpt-5.6-luna",
+"us.openai.gpt-5.6-luna",
+"global.openai.gpt-5.6-terra",
+"us.openai.gpt-5.6-terra",
 "google.gemma-3-4b-it",
 "google.gemma-3-12b-it",
 "google.gemma-3-27b-it",
@@ -1073,17 +904,6 @@ const envs: Record<string, Partial<StackInput>> = {
     modelIds: ['anthropic.claude-3-sonnet-20240229-v1:0'],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelIds": ["anthropic.claude-3-sonnet-20240229-v1:0"]
-  }
-}
 ```
 
 ### Enabling Prompt Optimization Tool
@@ -1125,30 +945,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "hiddenUseCases": {
-      "generate": true,
-      "summarize": true,
-      "writer": true,
-      "translate": true,
-      "webContent": true,
-      "image": true,
-      "video": true,
-      "videoAnalyzer": true,
-      "diagram": true,
-      "meetingMinutes": true,
-      "speechToSlides": true,
-      "voiceChat": true
-    }
-  }
-}
-```
-
 ## Use Case Builder Configuration
 
 The Use Case Builder is enabled by default and can be accessed from the "Builder Mode" option displayed on the screen after deployment. To disable the Use Case Builder, specify `false` for the parameter `useCaseBuilderEnabled`. (Default is `true`)
@@ -1164,17 +960,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "useCaseBuilderEnabled": false
-  }
-}
-```
-
 ## Change Amazon Bedrock Models
 
 Specify the model region and models in `parameter.ts` or `cdk.json` using `modelRegion`, `modelIds`, `imageGenerationModelIds`, `videoGenerationModelIds`, and `speechToSpeechModelIds`. For `modelIds`, `imageGenerationModelIds`, `videoGenerationModelIds`, and `speechToSpeechModelIds`, specify a list of models you want to use from those available in the specified region. AWS documentation provides a [list of models](https://docs.aws.amazon.com/bedrock/latest/userguide/model-ids.html) and [model support by region](https://docs.aws.amazon.com/bedrock/latest/userguide/models-regions.html).
@@ -1183,128 +968,132 @@ The solution also supports [cross-region inference](https://docs.aws.amazon.com/
 
 (Example) If `modelRegion` is `us-east-1`, `us.anthropic.claude-3-5-sonnet-20240620-v1:0` is OK, but `eu.anthropic.claude-3-5-sonnet-20240620-v1:0` is not.
 
-This solution supports the following text generation models:
+This solution supports the following text generation models. `{global|us|eu}.model-name` stands for `global.model-name`, `us.model-name`, and `eu.model-name`, each of which you specify as a separate model ID (do not include `{}` in the configuration). The list includes models that have reached or are approaching end of life (see [Models Reaching End of Life (EOL)](#models-reaching-end-of-life-eol)).
+
+<!-- supported-text-models: generated from modelMetadata, checked by packages/cdk/test/docs/supported-models.test.ts -->
 
 ```
 "anthropic.claude-3-5-sonnet-20241022-v2:0",
+"{us|apac}.anthropic.claude-3-5-sonnet-20241022-v2:0",
 "anthropic.claude-3-5-haiku-20241022-v1:0",
+"us.anthropic.claude-3-5-haiku-20241022-v1:0",
 "anthropic.claude-3-5-sonnet-20240620-v1:0",
+"{us|eu|apac}.anthropic.claude-3-5-sonnet-20240620-v1:0",
 "anthropic.claude-3-opus-20240229-v1:0",
+"us.anthropic.claude-3-opus-20240229-v1:0",
 "anthropic.claude-3-sonnet-20240229-v1:0",
+"{us|eu|apac}.anthropic.claude-3-sonnet-20240229-v1:0",
 "anthropic.claude-3-haiku-20240307-v1:0",
-"global.anthropic.claude-opus-5",
-"global.anthropic.claude-opus-4-8",
-"global.anthropic.claude-opus-4-7",
-"global.anthropic.claude-opus-4-6-v1",
-"global.anthropic.claude-sonnet-5",
-"global.anthropic.claude-fable-5",
-"global.anthropic.claude-sonnet-4-6",
-"global.anthropic.claude-opus-4-5-20251101-v1:0",
-"global.anthropic.claude-sonnet-4-5-20250929-v1:0",
-"global.anthropic.claude-sonnet-4-20250514-v1:0",
-"us.anthropic.claude-opus-5",
-"us.anthropic.claude-opus-4-8",
-"us.anthropic.claude-opus-4-7",
-"us.anthropic.claude-opus-4-6-v1",
-"us.anthropic.claude-sonnet-5",
-"us.anthropic.claude-sonnet-4-6",
+"{us|eu|apac}.anthropic.claude-3-haiku-20240307-v1:0",
+"{us|global}.anthropic.claude-opus-4-5-20251101-v1:0",
 "us.anthropic.claude-opus-4-1-20250805-v1:0",
 "us.anthropic.claude-opus-4-20250514-v1:0",
-"us.anthropic.claude-sonnet-4-20250514-v1:0",
-"us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-"us.anthropic.claude-3-5-sonnet-20241022-v2:0",
-"us.anthropic.claude-3-5-haiku-20241022-v1:0",
-"us.anthropic.claude-3-5-sonnet-20240620-v1:0",
-"us.anthropic.claude-3-opus-20240229-v1:0",
-"us.anthropic.claude-3-sonnet-20240229-v1:0",
-"us.anthropic.claude-3-haiku-20240307-v1:0",
-"au.anthropic.claude-opus-4-6-v1",
-"au.anthropic.claude-sonnet-4-6",
-"eu.anthropic.claude-opus-5",
-"eu.anthropic.claude-opus-4-8",
-"eu.anthropic.claude-opus-4-7",
-"eu.anthropic.claude-opus-4-6-v1",
-"eu.anthropic.claude-sonnet-4-6",
-"eu.anthropic.claude-sonnet-4-20250514-v1:0",
-"eu.anthropic.claude-3-7-sonnet-20250219-v1:0",
-"eu.anthropic.claude-3-5-sonnet-20240620-v1:0",
-"eu.anthropic.claude-3-sonnet-20240229-v1:0",
-"eu.anthropic.claude-3-haiku-20240307-v1:0",
-"jp.anthropic.claude-opus-4-8",
-"jp.anthropic.claude-opus-4-7",
-"apac.anthropic.claude-sonnet-4-20250514-v1:0",
-"apac.anthropic.claude-3-7-sonnet-20250219-v1:0",
-"apac.anthropic.claude-3-haiku-20240307-v1:0",
-"apac.anthropic.claude-3-sonnet-20240229-v1:0",
-"apac.anthropic.claude-3-5-sonnet-20240620-v1:0",
-"apac.anthropic.claude-3-5-sonnet-20241022-v2:0",
-"deepseek.v3-v1:0",
-"us.deepseek.r1-v1:0",
-"qwen.qwen3-235b-a22b-2507-v1:0",
-"qwen.qwen3-32b-v1:0",
-"qwen.qwen3-coder-480b-a35b-v1:0",
-"qwen.qwen3-coder-30b-a3b-v1:0",
-"qwen.qwen3-next-80b-a3b",
-"qwen.qwen3-vl-235b-a22b",
-"us.writer.palmyra-x5-v1:0",
-"us.writer.palmyra-x4-v1:0",
+"{global|us}.anthropic.claude-opus-5-6",
+"{global|us|eu|au|jp}.anthropic.claude-opus-5-5",
+"{global|us|eu|au}.anthropic.claude-opus-5",
+"{global|us|eu|au|jp}.anthropic.claude-haiku-5-5",
+"{global|us|eu|jp}.anthropic.claude-opus-4-8",
+"{global|us|eu|jp}.anthropic.claude-opus-4-7",
+"{global|us|au|eu}.anthropic.claude-opus-4-6-v1",
+"{global|us}.anthropic.claude-sonnet-5-6",
+"{global|us}.anthropic.claude-sonnet-5-5",
+"{global|us}.anthropic.claude-sonnet-5",
+"global.anthropic.claude-fable-5",
+"{global|us}.anthropic.claude-fable-5-1",
+"{global|us}.anthropic.claude-fable-5-2",
+"{global|us|eu|au|jp}.anthropic.claude-sonnet-4-6",
+"{global|us|eu|jp}.anthropic.claude-sonnet-4-5-20250929-v1:0",
+"{global|us|eu|jp}.anthropic.claude-haiku-4-5-20251001-v1:0",
+"{global|us|eu|apac}.anthropic.claude-sonnet-4-20250514-v1:0",
+"{us|eu|apac}.anthropic.claude-3-7-sonnet-20250219-v1:0",
+"amazon.titan-text-express-v1",
 "amazon.titan-text-premier-v1:0",
+"amazon.nova-pro-v1:0",
+"{us|eu|apac}.amazon.nova-pro-v1:0",
+"amazon.nova-lite-v1:0",
+"{us|eu|apac}.amazon.nova-lite-v1:0",
+"amazon.nova-micro-v1:0",
+"{us|eu|apac}.amazon.nova-micro-v1:0",
+"us.amazon.nova-premier-v1:0",
+"{us|jp|global}.amazon.nova-2-lite-v1:0",
+"{global|us}.amazon.ergo-1.0",
+"meta.llama3-8b-instruct-v1:0",
+"meta.llama3-70b-instruct-v1:0",
+"meta.llama3-1-8b-instruct-v1:0",
+"meta.llama3-1-70b-instruct-v1:0",
+"meta.llama3-1-405b-instruct-v1:0",
+"us.meta.llama3-2-1b-instruct-v1:0",
+"us.meta.llama3-2-3b-instruct-v1:0",
+"us.meta.llama3-2-11b-instruct-v1:0",
+"us.meta.llama3-2-90b-instruct-v1:0",
+"us.meta.llama3-3-70b-instruct-v1:0",
 "us.meta.llama4-maverick-17b-instruct-v1:0",
 "us.meta.llama4-scout-17b-instruct-v1:0",
-"us.meta.llama3-3-70b-instruct-v1:0",
-"us.meta.llama3-2-90b-instruct-v1:0",
-"us.meta.llama3-2-11b-instruct-v1:0",
-"us.meta.llama3-2-3b-instruct-v1:0",
-"us.meta.llama3-2-1b-instruct-v1:0",
-"meta.llama3-1-405b-instruct-v1:0",
-"meta.llama3-1-70b-instruct-v1:0",
-"meta.llama3-1-8b-instruct-v1:0",
-"meta.llama3-70b-instruct-v1:0",
-"meta.llama3-8b-instruct-v1:0",
-"cohere.command-r-plus-v1:0",
-"cohere.command-r-v1:0",
-"mistral.mistral-large-2407-v1:0",
-"mistral.mistral-large-2402-v1:0",
-"mistral.mistral-small-2402-v1:0",
-"us.mistral.pixtral-large-2502-v1:0",
-"eu.mistral.pixtral-large-2502-v1:0",
-"mistral.mixtral-8x7b-instruct-v0:1",
 "mistral.mistral-7b-instruct-v0:2",
+"mistral.mixtral-8x7b-instruct-v0:1",
+"mistral.mistral-small-2402-v1:0",
+"mistral.mistral-large-2402-v1:0",
+"mistral.mistral-large-2407-v1:0",
+"{us|eu}.mistral.pixtral-large-2502-v1:0",
 "mistral.mistral-large-3-675b-instruct",
 "mistral.ministral-3-3b-instruct",
 "mistral.ministral-3-8b-instruct",
 "mistral.ministral-3-14b-instruct",
 "mistral.magistral-small-2509",
-"amazon.nova-pro-v1:0",
-"amazon.nova-lite-v1:0",
-"amazon.nova-micro-v1:0",
-"us.amazon.nova-premier-v1:0",
-"us.amazon.nova-pro-v1:0",
-"us.amazon.nova-lite-v1:0",
-"us.amazon.nova-micro-v1:0",
-"us.amazon.nova-2-lite-v1:0",
-"eu.amazon.nova-pro-v1:0",
-"eu.amazon.nova-lite-v1:0",
-"eu.amazon.nova-micro-v1:0",
-"apac.amazon.nova-pro-v1:0",
-"apac.amazon.nova-lite-v1:0",
-"apac.amazon.nova-micro-v1:0",
-"jp.amazon.nova-2-lite-v1:0",
-"global.amazon.nova-2-lite-v1:0",
+"cohere.command-r-v1:0",
+"cohere.command-r-plus-v1:0",
+"deepseek.v3-v1:0",
+"deepseek.v3.2",
+"us.deepseek.r1-v1:0",
+"qwen.qwen3-235b-a22b-2507-v1:0",
+"qwen.qwen3-32b-v1:0",
+"qwen.qwen3-coder-480b-a35b-v1:0",
+"qwen.qwen3-coder-30b-a3b-v1:0",
+"qwen.qwen3-coder-next",
+"qwen.qwen3-next-80b-a3b",
+"qwen.qwen3-vl-235b-a22b",
+"us.writer.palmyra-x4-v1:0",
+"us.writer.palmyra-x5-v1:0",
+"writer.palmyra-vision-7b",
 "openai.gpt-oss-120b-1:0",
 "openai.gpt-oss-20b-1:0",
+"{global|us}.openai.gpt-6.1-sol",
+"{global|us}.openai.gpt-6.1-terra",
+"{global|us}.openai.gpt-6-sol",
+"{global|us}.openai.gpt-6-luna",
+"{global|us}.openai.gpt-6-astra",
+"{global|us}.openai.gpt-5.6-sol",
+"{global|us}.openai.gpt-5.6-luna",
+"{global|us}.openai.gpt-5.6-terra",
+"{global|us}.openai.gpt-6.2-sol",
+"{global|us}.openai.gpt-6.2-astra",
+"{global|us}.openai.gpt-6.3-astra",
+"{global|us}.openai.gpt-5.5",
+"{global|us}.openai.gpt-5.4",
+"{global|us}.xai.grok-4.7",
+"{global|us}.xai.grok-4.6",
+"{global|us}.zai.glm-5.4",
+"zai.glm-5",
 "google.gemma-3-4b-it",
 "google.gemma-3-12b-it",
 "google.gemma-3-27b-it",
 "minimax.minimax-m2",
+"minimax.minimax-m2.5",
 "moonshot.kimi-k2-thinking",
+"moonshotai.kimi-k2.5",
+"{us|global}.moonshotai.kimi-k3",
+"{us|global}.moonshotai.kimi-k3.1",
 "nvidia.nemotron-nano-9b-v2",
 "nvidia.nemotron-nano-12b-v2",
+"nvidia.nemotron-nano-3-30b",
+"nvidia.nemotron-super-3-120b",
 ```
 
 This solution supports the following speech-to-speech models:
 
 ```
+amazon.nova-2-5-sonic
+amazon.nova-2-sonic-v1:0
 amazon.nova-sonic-v1:0
 ```
 
@@ -1328,7 +1117,20 @@ This solution supports the following video generation models:
 "luma.ray-v2:0"
 ```
 
+> [!WARNING]
+> `amazon.nova-canvas-v1:0`, `amazon.nova-reel-v1:0` and `amazon.nova-reel-v1:1` reached end of life on 2026-09-30 and can no longer be invoked in any region. Titan Image Generator is no longer offered either. Check [Bedrock model lifecycle](https://docs.aws.amazon.com/bedrock/latest/userguide/model-lifecycle-legacy.html) for the current status.
+>
+> Because of this, the default image generation model is `stability.stable-image-core-v1:1` in us-west-2, and video generation is disabled by default (`videoGenerationModelIds: []`). To use video generation, bootstrap CDK in us-west-2 (`npx -w packages/cdk cdk bootstrap --region us-west-2`) and specify:
+>
+> ```json
+> "videoGenerationModelIds": [{ "modelId": "luma.ray-v2:0", "region": "us-west-2" }]
+> ```
+
 **Please verify that the models you specify are enabled in the specified region.**
+
+### Models Reaching End of Life (EOL)
+
+If you specify a model that Amazon Bedrock has retired or plans to retire, `cdk deploy` shows a warning. The deployment continues. Follow the warning to replace or remove the model.
 
 ### Using Models from Multiple Regions Simultaneously
 
@@ -1352,119 +1154,28 @@ const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'ap-northeast-1',
     modelIds: [
-      {
-        modelId: 'us.anthropic.claude-3-7-sonnet-20250219-v1:0',
-        region: 'us-east-1',
-      },
-      'apac.anthropic.claude-3-5-sonnet-20241022-v2:0',
-      'anthropic.claude-3-5-sonnet-20240620-v1:0',
-      {
-        modelId: 'us.anthropic.claude-3-5-haiku-20241022-v1:0',
-        region: 'us-east-1',
-      },
+      'jp.anthropic.claude-sonnet-4-6',
+      'jp.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'jp.amazon.nova-2-lite-v1:0',
       'apac.amazon.nova-pro-v1:0',
       'apac.amazon.nova-lite-v1:0',
       'apac.amazon.nova-micro-v1:0',
-      { modelId: 'us.deepseek.r1-v1:0', region: 'us-east-1' },
-      { modelId: 'us.writer.palmyra-x5-v1:0', region: 'us-west-2' },
-      {
-        modelId: 'us.meta.llama4-maverick-17b-instruct-v1:0',
-        region: 'us-east-1',
-      },
-      {
-        modelId: 'us.meta.llama4-scout-17b-instruct-v1:0',
-        region: 'us-east-1',
-      },
-      { modelId: 'us.mistral.pixtral-large-2502-v1:0', region: 'us-east-1' },
+      { modelId: 'global.anthropic.claude-opus-4-8', region: 'us-east-1' },
+      { modelId: 'openai.gpt-oss-120b-1:0', region: 'us-east-1' },
+      { modelId: 'qwen.qwen3-235b-a22b-2507-v1:0', region: 'us-west-2' },
     ],
     imageGenerationModelIds: [
-      'amazon.nova-canvas-v1:0',
-      { modelId: 'stability.sd3-5-large-v1:0', region: 'us-west-2' },
       { modelId: 'stability.stable-image-core-v1:1', region: 'us-west-2' },
       { modelId: 'stability.stable-image-ultra-v1:1', region: 'us-west-2' },
     ],
     videoGenerationModelIds: [
-      'amazon.nova-reel-v1:0',
       { modelId: 'luma.ray-v2:0', region: 'us-west-2' },
     ],
     speechToSpeechModelIds: [
-      { modelId: 'amazon.nova-sonic-v1:0', region: 'us-east-1' },
+      { modelId: 'amazon.nova-2-5-sonic', region: 'us-east-1' },
     ],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-{
-  "context": {
-    "modelRegion": "ap-northeast-1",
-    "modelIds": [
-      {
-        "modelId": "us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-        "region": "us-east-1"
-      },
-      "apac.anthropic.claude-3-5-sonnet-20241022-v2:0",
-      "anthropic.claude-3-5-sonnet-20240620-v1:0",
-      {
-        "modelId": "us.anthropic.claude-3-5-haiku-20241022-v1:0",
-        "region": "us-east-1"
-      },
-      "apac.amazon.nova-pro-v1:0",
-      "apac.amazon.nova-lite-v1:0",
-      "apac.amazon.nova-micro-v1:0",
-      {
-        "modelId": "us.deepseek.r1-v1:0",
-        "region": "us-east-1"
-      },
-      {
-        "modelId": "us.writer.palmyra-x5-v1:0",
-        "region": "us-west-2"
-      },
-      {
-        "modelId": "us.meta.llama4-maverick-17b-instruct-v1:0",
-        "region": "us-east-1"
-      },
-      {
-        "modelId": "us.meta.llama4-scout-17b-instruct-v1:0",
-        "region": "us-east-1"
-      },
-      {
-        "modelId": "us.mistral.pixtral-large-2502-v1:0",
-        "region": "us-east-1"
-      }
-    ],
-    "imageGenerationModelIds": [
-      "amazon.nova-canvas-v1:0",
-      {
-        "modelId": "stability.sd3-5-large-v1:0",
-        "region": "us-west-2"
-      },
-      {
-        "modelId": "stability.stable-image-core-v1:1",
-        "region": "us-west-2"
-      },
-      {
-        "modelId": "stability.stable-image-ultra-v1:1",
-        "region": "us-west-2"
-      }
-    ],
-    "videoGenerationModelIds": [
-      "amazon.nova-reel-v1:0",
-      {
-        "modelId": "luma.ray-v2:0",
-        "region": "us-west-2"
-      }
-    ]
-    "speechToSpeechModelIds": [
-      {
-        "modelId": "amazon.nova-sonic-v1:0",
-        "region": "us-east-1"
-      }
-    ]
-  }
-}
 ```
 
 ### Example: Using Amazon Bedrock Models in us-east-1 (Virginia)
@@ -1477,63 +1188,22 @@ const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'us-east-1',
     modelIds: [
-      'anthropic.claude-3-5-sonnet-20240620-v1:0',
-      'anthropic.claude-3-sonnet-20240229-v1:0',
-      'anthropic.claude-3-haiku-20240307-v1:0',
+      'global.anthropic.claude-opus-4-8',
+      'global.anthropic.claude-sonnet-4-6',
+      'global.anthropic.claude-haiku-4-5-20251001-v1:0',
       'amazon.nova-pro-v1:0',
       'amazon.nova-lite-v1:0',
       'amazon.nova-micro-v1:0',
-      'amazon.titan-text-premier-v1:0',
-      'meta.llama3-70b-instruct-v1:0',
-      'meta.llama3-8b-instruct-v1:0',
-      'cohere.command-r-plus-v1:0',
-      'cohere.command-r-v1:0',
-      'us.mistral.pixtral-large-2502-v1:0',
-      'mistral.mistral-large-2402-v1:0',
+      'openai.gpt-oss-120b-1:0',
+      'mistral.mistral-large-3-675b-instruct',
     ],
     imageGenerationModelIds: [
-      'amazon.nova-canvas-v1:0',
-      'amazon.titan-image-generator-v2:0',
-      'amazon.titan-image-generator-v1',
-      'stability.stable-diffusion-xl-v1',
+      // us-east-1 has no image generation model, so this uses a model in us-west-2
+      { modelId: 'stability.stable-image-core-v1:1', region: 'us-west-2' },
     ],
-    videoGenerationModelIds: ['amazon.nova-reel-v1:1'],
-    speechToSpeechModelIds: ['amazon.nova-sonic-v1:0'],
+    speechToSpeechModelIds: ['amazon.nova-2-5-sonic'],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "us-east-1",
-    "modelIds": [
-      "anthropic.claude-3-5-sonnet-20240620-v1:0",
-      "anthropic.claude-3-sonnet-20240229-v1:0",
-      "anthropic.claude-3-haiku-20240307-v1:0",
-      "amazon.nova-pro-v1:0",
-      "amazon.nova-lite-v1:0",
-      "amazon.nova-micro-v1:0",
-      "amazon.titan-text-premier-v1:0",
-      "meta.llama3-70b-instruct-v1:0",
-      "meta.llama3-8b-instruct-v1:0",
-      "cohere.command-r-plus-v1:0",
-      "cohere.command-r-v1:0",
-      "mistral.mistral-large-2402-v1:0"
-    ],
-    "imageGenerationModelIds": [
-      "amazon.nova-canvas-v1:0",
-      "amazon.titan-image-generator-v2:0",
-      "amazon.titan-image-generator-v1",
-      "stability.stable-diffusion-xl-v1"
-    ],
-    "videoGenerationModelIds": ["amazon.nova-reel-v1:1"],
-    "speechToSpeechModelIds": ["amazon.nova-sonic-v1:0"]
-  }
-}
 ```
 
 ### Example: Using Amazon Bedrock Models in us-west-2 (Oregon)
@@ -1546,60 +1216,21 @@ const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'us-west-2',
     modelIds: [
-      'anthropic.claude-3-5-sonnet-20241022-v2:0',
-      'anthropic.claude-3-5-haiku-20241022-v1:0',
-      'anthropic.claude-3-5-sonnet-20240620-v1:0',
-      'anthropic.claude-3-opus-20240229-v1:0',
-      'anthropic.claude-3-sonnet-20240229-v1:0',
-      'anthropic.claude-3-haiku-20240307-v1:0',
-      'meta.llama3-1-70b-instruct-v1:0',
-      'meta.llama3-1-8b-instruct-v1:0',
-      'cohere.command-r-plus-v1:0',
-      'cohere.command-r-v1:0',
-      'mistral.mistral-large-2407-v1:0',
+      'global.anthropic.claude-sonnet-4-6',
+      'global.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'amazon.nova-lite-v1:0',
+      'openai.gpt-oss-120b-1:0',
+      'mistral.mistral-large-3-675b-instruct',
+      'qwen.qwen3-235b-a22b-2507-v1:0',
     ],
     imageGenerationModelIds: [
-      'amazon.titan-image-generator-v2:0',
-      'amazon.titan-image-generator-v1',
-      'stability.sd3-5-large-v1:0',
       'stability.stable-image-core-v1:1',
       'stability.stable-image-ultra-v1:1',
-      'stability.stable-diffusion-xl-v1',
+      'stability.sd3-5-large-v1:0',
     ],
+    speechToSpeechModelIds: ['amazon.nova-2-5-sonic'],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "us-west-2",
-    "modelIds": [
-      "anthropic.claude-3-5-sonnet-20241022-v2:0",
-      "anthropic.claude-3-5-haiku-20241022-v1:0",
-      "anthropic.claude-3-5-sonnet-20240620-v1:0",
-      "anthropic.claude-3-opus-20240229-v1:0",
-      "anthropic.claude-3-sonnet-20240229-v1:0",
-      "anthropic.claude-3-haiku-20240307-v1:0",
-      "meta.llama3-1-70b-instruct-v1:0",
-      "meta.llama3-1-8b-instruct-v1:0",
-      "cohere.command-r-plus-v1:0",
-      "cohere.command-r-v1:0",
-      "mistral.mistral-large-2407-v1:0"
-    ],
-    "imageGenerationModelIds": [
-      "amazon.titan-image-generator-v2:0",
-      "amazon.titan-image-generator-v1",
-      "stability.sd3-5-large-v1:0"
-      "stability.stable-image-core-v1:1",
-      "stability.stable-image-ultra-v1:1",
-      "stability.stable-diffusion-xl-v1",
-    ],
-  }
-}
 ```
 
 ### Example: Using cross-region inference models from us (Northern Virginia or Oregon) Amazon Bedrock
@@ -1612,74 +1243,21 @@ const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'us-west-2',
     modelIds: [
-      "us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-      "us.anthropic.claude-3-5-haiku-20241022-v1:0",
-      "us.anthropic.claude-3-haiku-20240307-v1:0",
-      "us.deepseek.r1-v1:0",
-      "us.writer.palmyra-x5-v1:0",
-      "us.writer.palmyra-x4-v1:0",
-      "us.meta.llama4-maverick-17b-instruct-v1:0",
-      "us.meta.llama4-scout-17b-instruct-v1:0",
-      "us.meta.llama3-2-11b-instruct-v1:0",
-      "us.meta.llama3-2-3b-instruct-v1:0",
-      "us.meta.llama3-2-1b-instruct-v1:0",
-      "us.amazon.nova-premier-v1:0",
-      "us.amazon.nova-pro-v1:0",
-      "us.amazon.nova-lite-v1:0",
-      "us.amazon.nova-micro-v1:0",
-      "cohere.command-r-plus-v1:0",
-      "cohere.command-r-v1:0",
-      "mistral.mistral-large-2407-v1:0",
+      'us.anthropic.claude-opus-4-8',
+      'us.anthropic.claude-sonnet-4-6',
+      'us.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'us.amazon.nova-2-lite-v1:0',
+      'us.amazon.nova-pro-v1:0',
+      'us.amazon.nova-lite-v1:0',
+      'us.amazon.nova-micro-v1:0',
     ],
     imageGenerationModelIds: [
-      "amazon.titan-image-generator-v2:0",
-      "amazon.titan-image-generator-v1",
-      "stability.sd3-5-large-v1:0"
-      "stability.stable-image-core-v1:1",
-      "stability.stable-image-ultra-v1:1",
-      "stability.stable-diffusion-xl-v1",
+      'stability.stable-image-core-v1:1',
+      'stability.stable-image-ultra-v1:1',
     ],
+    speechToSpeechModelIds: ['amazon.nova-2-5-sonic'],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "us-west-2",
-    "modelIds": [
-      "us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-      "us.anthropic.claude-3-5-haiku-20241022-v1:0",
-      "us.anthropic.claude-3-haiku-20240307-v1:0",
-      "us.deepseek.r1-v1:0",
-      "us.writer.palmyra-x5-v1:0",
-      "us.writer.palmyra-x4-v1:0",
-      "us.meta.llama4-maverick-17b-instruct-v1:0",
-      "us.meta.llama4-scout-17b-instruct-v1:0",
-      "us.meta.llama3-2-11b-instruct-v1:0",
-      "us.meta.llama3-2-3b-instruct-v1:0",
-      "us.meta.llama3-2-1b-instruct-v1:0",
-      "us.amazon.nova-premier-v1:0",
-      "us.amazon.nova-pro-v1:0",
-      "us.amazon.nova-lite-v1:0",
-      "us.amazon.nova-micro-v1:0",
-      "cohere.command-r-plus-v1:0",
-      "cohere.command-r-v1:0",
-      "mistral.mistral-large-2407-v1:0"
-    ],
-    "imageGenerationModelIds": [
-      "amazon.titan-image-generator-v2:0",
-      "amazon.titan-image-generator-v1",
-      "stability.sd3-5-large-v1:0"
-      "stability.stable-image-core-v1:1",
-      "stability.stable-image-ultra-v1:1",
-      "stability.stable-diffusion-xl-v1",
-    ],
-  }
-}
 ```
 
 ### Example: Using Amazon Bedrock Models in ap-northeast-1 (Tokyo)
@@ -1688,34 +1266,25 @@ const envs: Record<string, Partial<StackInput>> = {
 
 ```typescript
 // parameter.ts
-const envs: Record<string, StackInput> = {
+const envs: Record<string, Partial<StackInput>> = {
   dev: {
     modelRegion: 'ap-northeast-1',
     modelIds: [
-      'anthropic.claude-3-5-sonnet-20240620-v1:0',
-      'anthropic.claude-3-haiku-20240307-v1:0',
+      'jp.anthropic.claude-opus-4-8',
+      'jp.anthropic.claude-sonnet-4-6',
+      'jp.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'jp.amazon.nova-2-lite-v1:0',
+      'apac.amazon.nova-pro-v1:0',
+      'apac.amazon.nova-lite-v1:0',
+      'apac.amazon.nova-micro-v1:0',
     ],
-    imageGenerationModelIds: ['amazon.nova-canvas-v1:0'],
-    videoGenerationModelIds: ['amazon.nova-reel-v1:0'],
+    imageGenerationModelIds: [
+      // ap-northeast-1 has no image generation model, so this uses a model in us-west-2
+      { modelId: 'stability.stable-image-core-v1:1', region: 'us-west-2' },
+    ],
+    speechToSpeechModelIds: ['amazon.nova-2-5-sonic'],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "ap-northeast-1",
-    "modelIds": [
-      "anthropic.claude-3-5-sonnet-20240620-v1:0",
-      "anthropic.claude-3-haiku-20240307-v1:0"
-    ],
-    "imageGenerationModelIds": ["amazon.nova-canvas-v1:0"],
-    "videoGenerationModelIds": ["amazon.nova-reel-v1:0"]
-  }
-}
 ```
 
 ## When you want to use Amazon SageMaker custom models
@@ -1759,22 +1328,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-```json
-// cdk.json
-{
-  "context": {
-    "modelRegion": "<SageMaker Endpoint Region>",
-    "endpointNames": [
-      "<SageMaker Endpoint Name>",
-      {
-        "modelIds": "<SageMaker Endpoint Name>",
-        "region": "<SageMaker Endpoint Region>"
-      }
-    ]
-  }
-}
-```
-
 ## Branding Customization
 
 You can customize the logo and title displayed on the landing page by creating a branding configuration file.
@@ -1809,6 +1362,13 @@ packages/web/src/assets/your-logo.svg
 
 ## Security-Related Settings
 
+### Restore the Chat History (Point-in-Time Recovery)
+
+Point-in-time recovery (PITR) is always on for the DynamoDB table of the chat history (chats, messages, saved system prompts and shared links). Chat history that was deleted or changed by mistake can be restored to any point in the last 35 days. No setting is needed.
+
+> [!NOTE]
+> A restore creates a new table; it does not overwrite the original one. GenU does not switch to the restored table, so copy the items you need back to the original table. See [Restoring a DynamoDB table to a point in time](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/PointInTimeRecovery.Tutorial.html). PITR is charged by the size of the table.
+
 ### Disable Self-Signup
 
 Set `selfSignUpEnabled` to `false`. (Default is `true`)
@@ -1822,17 +1382,6 @@ const envs: Record<string, Partial<StackInput>> = {
     selfSignUpEnabled: false,
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "selfSignUpEnabled": false
-  }
-}
 ```
 
 ### Restrict Email Domains for Sign-up
@@ -1860,17 +1409,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "allowedSignUpEmailDomains": ["amazon.com"] // Change from null to specify allowed domains to enable
-  }
-}
-```
-
 - Example to allow sign-up with email addresses with either `amazon.com` or `amazon.jp` domains
 
 **Edit [parameter.ts](/packages/cdk/parameter.ts)**
@@ -1884,16 +1422,29 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
+### Change How Long a Sign-in Lasts
 
-```json
-// cdk.json
-{
-  "context": {
-    "allowedSignUpEmailDomains": ["amazon.com", "amazon.jp"] // Change from null to specify allowed domains to enable
-  }
-}
+Set `cognitoRefreshTokenValidityDays` to the number of days after signing in until the user has to sign in again (1 to 3650, default `null`). With `null`, Cognito's default of 30 days applies.
+
+While signed in, the app keeps renewing its ID token with the Cognito refresh token. This number of days is the refresh token's validity, counted from the sign-in (using the app does not extend it). A shorter period shortens how long someone who no longer should use GenU (for example after a transfer or leaving the company) can keep using it without signing in again.
+
+To stop a particular user right away, disable the user in Cognito and invalidate their refresh tokens with [AdminUserGlobalSignOut](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminUserGlobalSignOut.html). ID tokens already issued (valid for 1 day) may still work until they expire.
+
+A shorter period does not shorten the refresh tokens issued before the change: they stay valid until their original expiry (30 days by default). The new period applies from the next sign-in. To apply it to users who are already signed in, sign them out with AdminUserGlobalSignOut after the change.
+
+**Edit [parameter.ts](/packages/cdk/parameter.ts)**
+
+```typescript
+// parameter.ts
+const envs: Record<string, Partial<StackInput>> = {
+  dev: {
+    cognitoRefreshTokenValidityDays: 1,
+  },
+};
 ```
+
+> [!NOTE]
+> A shorter period makes users sign in again that often. For example, with `1` users are asked to sign in again 24 hours after signing in, even in the middle of their work. The same applies to the browser extension if it uses the same user pool client.
 
 ### Enable AWS WAF Restrictions
 
@@ -1911,18 +1462,6 @@ const envs: Record<string, Partial<StackInput>> = {
     allowedIpV6AddressRanges: ['2001:0db8::/32'],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "allowedIpV4AddressRanges": ["192.168.0.0/24"], // Change from null to specify allowed CIDR list to enable
-    "allowedIpV6AddressRanges": ["2001:0db8::/32"] // Change from null to specify allowed CIDR list to enable
-  }
-}
 ```
 
 #### Geographic Restrictions
@@ -1943,22 +1482,20 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "allowedCountryCodes": ["JP"] // Change from null to specify allowed country list to enable
-  }
-}
-```
-
 When you specify any of `allowedIpV4AddressRanges`, `allowedIpV6AddressRanges`, or `allowedCountryCodes` and run `npm run cdk:deploy` again, a WAF stack will be deployed in us-east-1 (AWS WAF V2 currently only supports us-east-1 when used with CloudFront). If you have never used CDK in us-east-1 before, run the following command to bootstrap before deployment:
 
 ```bash
 npx -w packages/cdk cdk bootstrap --region us-east-1
 ```
+
+### API Call Records (API Gateway Access Logs)
+
+The calls to the GenU API (API Gateway) are always recorded in CloudWatch Logs and kept for one year. No setting is needed.
+
+Each call is recorded as one line of JSON with: the request ID, the time, the user (the Cognito `sub`), the source IP address, the User-Agent, the HTTP method, the resource path, the path, the status code, the response length and the error message.
+
+> [!NOTE]
+> The streamed answers of the chat and other use cases call Lambda directly, not through API Gateway, so they are not in this log. Their model calls can be tied to the user with the tags in [Usage by User and Use Case](#usage-by-user-and-use-case). The log group is created with the GenU stack and deleted with it. To keep the logs longer than one year, export them to S3 or elsewhere.
 
 ### SAML Authentication
 
@@ -1981,26 +1518,13 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "samlAuthEnabled": true,
-    "samlCognitoDomainName": "your-preferred-name.auth.ap-northeast-1.amazoncognito.com",
-    "samlCognitoFederatedIdentityProviderName": "EntraID"
-  }
-}
-```
-
 - samlAuthEnabled: Setting to `true` switches to a SAML-specific authentication screen. The conventional authentication using Cognito user pools will no longer be available.
 - samlCognitoDomainName: Specify the Cognito Domain name to be set in Cognito's App integration.
 - samlCognitoFederatedIdentityProviderName: Specify the Identity Provider name to be set in Cognito's Sign-in experience.
 
 ### Guardrails
 
-When using the Converse API (i.e., generative AI models that produce text output), guardrails can be applied. To configure this, change `guardrailEnabled` to `true` and redeploy.
+When using the Converse API (i.e., generative AI models that produce text output), guardrails can be applied. They are also applied to the answers of the RAG Chat (Knowledge Base) use case. To configure this, change `guardrailEnabled` to `true` and redeploy.
 
 **Edit [parameter.ts](/packages/cdk/parameter.ts)**
 
@@ -2013,21 +1537,13 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "guardrailEnabled": true
-  }
-}
-```
-
 The default guardrail applies sensitive information filters that have proven effective in Japanese conversations. We've also confirmed that custom word filters and regular expressions for sensitive information filters work, so modify `packages/cdk/lib/construct/guardrail.ts` as needed. For details, refer to [Guardrails for Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html) and [CfnGuardrail](https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_bedrock.CfnGuardrail.html).
 
 > [!NOTE]
 > If you want to disable guardrails after enabling them, set `guardrailEnabled: false` and redeploy. This will disable guardrails when calling generative AI, but the guardrail itself will remain. You can completely remove it by opening the management console and deleting the `GuardrailStack` stack from CloudFormation in the modelRegion. Having the guardrail remain doesn't incur costs, but it's best to delete unused resources.
+
+> [!WARNING]
+> The guardrail is created in `modelRegion` only. With `guardrailEnabled: true`, a model in `modelIds` whose region is not `modelRegion` fails with `The guardrail identifier or version provided in the request does not exist.`, because that region has no guardrail. When you enable guardrails, use `modelRegion` as the region of your text generation models.
 
 ## Cost-Related Settings
 
@@ -2069,29 +1585,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "kendraIndexScheduleEnabled": true,
-    "kendraIndexScheduleCreateCron": {
-      "minute": "0",
-      "hour": "23",
-      "month": "*",
-      "weekDay": "SUN-THU"
-    },
-    "kendraIndexScheduleDeleteCron": {
-      "minute": "0",
-      "hour": "11",
-      "month": "*",
-      "weekDay": "MON-FRI"
-    }
-  }
-}
-```
-
 Even when the Kendra index is deleted, the RAG feature remains on. RAG-related menus continue to be displayed in the web application (GenU). When executing RAG chat, an error occurs because the index doesn't exist, and an error message indicating "Please check the index creation/deletion schedule" will be displayed.
 
 EventBridge rules are used for scheduling, and Step Functions for process control. You can stop scheduling by manually disabling the EventBridge rule. You can also manually execute the Step Functions state machine to create or delete the index.
@@ -2110,20 +1603,30 @@ EventBridge rules are used for scheduling, and Step Functions for process contro
 > - Currently, there's no feature to notify of startup/shutdown errors.
 > - Each time the index is recreated, the IndexId and DataSourceId change. If other services reference these, you'll need to adapt to these changes.
 
+### Delete Files After a Number of Days
+
+Set `fileExpirationDays` to delete the files users add or generate from S3 after that many days (an S3 lifecycle rule). Without it, files are kept, as before.
+
+- Covered: the files under `users/` in the file bucket (`APIFileBucket…` in `GenerativeAiUseCasesStack`): chat attachments, generated videos, files returned by agents and transcription results. Also the buckets earlier versions used for transcription and the temporary bucket of video generation. A job past this period also leaves the job list on the meeting minutes page
+- Audio uploaded for transcription is a working copy and is deleted when its job ends (what that misses, by an S3 lifecycle rule about a day later), whether or not this parameter is set. Without it, transcription results are kept until the user deletes the job
+- A transcript used to generate meeting minutes is saved in that chat, so it stays in the chat history after its result file expires
+- Days are counted from when a file was stored, not from when a chat last used it
+- An expired file no longer opens from earlier chats. Sending again in such a chat fails with an error that an attachment cannot be read; attach the file again in a new chat
+- Files stored outside `users/` by earlier versions are not covered. See the migration item in the [release notes](./RELEASE_NOTES.md)
+- Chat history in DynamoDB is not deleted
+
+```typescript
+// parameter.ts
+const envs: Record<string, Partial<StackInput>> = {
+  dev: {
+    fileExpirationDays: 90,
+  },
+};
+```
+
 ### How to Set Tags
 
 GenU supports tags for cost management and other purposes. By default, the key name of the tag is set to `GenU`, but you can use a custom tag key by specifying `tagKey`. Here are examples of how to set them:
-
-Setting in `cdk.json`:
-
-```json
-// cdk.json
-  ...
-  "context": {
-    "tagKey": "MyProject",  // Custom tag key (optional, default is "GenU")
-    "tagValue": "dev",
-    ...
-```
 
 Setting in `parameter.ts`:
 
@@ -2165,17 +1668,6 @@ const envs: Record<string, Partial<StackInput>> = {
 };
 ```
 
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "dashboard": true
-  }
-}
-```
-
 After changing, redeploy with `npm run cdk:deploy` to apply the changes. A stack named `GenerativeAiUseCasesDashboardStack` will be deployed in the region specified by `modelRegion`. The output values will be used in the next steps.
 
 Next, configure Amazon Bedrock log output. Open [Amazon Bedrock Settings](https://console.aws.amazon.com/bedrock/home#settings) and enable Model invocation logging. For Select the logging destinations, choose CloudWatch Logs only. (You can also choose Both S3 and CloudWatch Logs if you want to output to S3 as well.) For Log group name, specify the `GenerativeAiUseCasesDashboardStack.BedrockLogGroup` that was output during `npm run cdk:deploy`. (Example: `GenerativeAiUseCasesDashboardStack-LogGroupAAAAAAAA-BBBBBBBBBBBB`) Create a new Service role with any name. Note that Model invocation logging settings should be configured in the region specified as `modelRegion`.
@@ -2185,6 +1677,62 @@ After configuration, open the `GenerativeAiUseCasesDashboardStack.DashboardUrl` 
 > [!NOTE]
 > If you want to disable the monitoring dashboard after enabling it, set `dashboard: false` and redeploy. This will disable the monitoring dashboard, but the `GenerativeAiUseCasesDashboardStack` itself will remain. To completely remove it, open the management console and delete the `GenerativeAiUseCasesDashboardStack` stack from CloudFormation in the modelRegion.
 
+### Usage by User and Use Case
+
+GenU tags its Bedrock calls with the following [request metadata](https://docs.aws.amazon.com/bedrock/latest/userguide/cost-mgmt-request-metadata.html). The tags are recorded in the model invocation logs.
+
+| Key            | Value                                                                   |
+| -------------- | ----------------------------------------------------------------------- |
+| `genu`         | `genu` (marks calls made by GenU)                                       |
+| `genu_user`    | The Cognito user's `sub`                                                |
+| `genu_usecase` | The use case (`chat`, `rag` and so on, the first part of the page path) |
+
+The dashboard includes usage by user and by use case (Tokens by User / Tokens by Use Case). The same queries are saved in CloudWatch Logs Insights under "Saved queries" as `GenU/<stack name>/TokensByUser` and `GenU/<stack name>/TokensByUseCase`, so you can change the time range or add conditions. `genu_user` is the Cognito `sub`; to group by department or other attributes, join it with the Cognito user attributes.
+
+If you send model invocation logs to an existing log group instead of the dashboard's, you can query the same tags there.
+
+```
+filter requestMetadata.genu = 'genu'
+| fields requestMetadata.genu_user as user, modelId, input.inputTokenCount as inTokens, output.outputTokenCount as outTokens
+| stats sum(inTokens) as inputTokens, sum(outTokens) as outputTokens, count(*) as calls by user, modelId
+| sort inputTokens desc
+```
+
+> [!NOTE]
+>
+> - The tags are set on models called through the Converse and InvokeModel APIs (text generation such as chat and writing, and image generation). Video generation (StartAsyncInvoke), voice chat, Bedrock Agents, Knowledge Base chat, Flow chat, prompt optimization and AgentCore calls are not tagged.
+> - Model invocation logs are recorded per Region. If `modelIds` uses models in several Regions, set up logging in each Region and query each Region. To query them in one place, [CloudWatch Logs centralization](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs_Centralization.html) can copy logs from several Regions into one Region if you use AWS Organizations.
+> - By default, model invocation logs also record the prompt and response text. Check how long they are kept and who can read them.
+
+## Admin Page
+
+The admin page shows every user's token usage in GenU (the shield icon at the bottom left). It shows the usage GenU saves with chat messages (the same data as the stats page) for the last 7, 30 or 90 days, and the per-user totals can be downloaded as CSV. Selecting users in the per-user table (up to 50) narrows the cards, the per-model table and the charts to those users. Token counts add input, output, cache read and cache write tokens.
+
+Only users in the `SystemAdminGroup` group of the Cognito user pool can open the admin page. The group is created on deployment. To add a user, open the user pool in the [Amazon Cognito console](https://console.aws.amazon.com/cognito/home) and add the user under "Groups", or run:
+
+```bash
+aws cognito-idp admin-add-user-to-group \
+  --user-pool-id <user pool ID> \
+  --username <user name> \
+  --group-name SystemAdminGroup
+```
+
+The user can open the admin page after signing in again.
+
+The admin and stats pages compute cost with the AWS list prices (on-demand, USD) included in GenU, for the Region each model is called in; models starting with `global.` use the global price. The price table is updated with each GenU release. To use the latest list prices without waiting for a release, regenerate the table (`packages/cdk/lambda/utils/modelPricing.generated.ts`) and deploy:
+
+```bash
+npm -w packages/cdk run pricing:update
+```
+
+> [!NOTE]
+>
+> - Usage of agents (Bedrock Agents, AgentCore) and image or video generation is not included. To include it, use CloudWatch Logs Insights as described in "Usage by User and Use Case" above.
+> - Cost uses list prices. Cache writes are priced at the 5-minute cache rate and requests over 200K tokens at the standard rate, so cost is lower than actual when these are used. Discounts, Savings Plans and free tiers are not reflected; see AWS Cost Explorer for actual charges. Models missing from the price table are left out of the cost and shown as "No price".
+> - The totals are computed each time the admin page is opened. With a 90-day period and more than 1,000-2,000 active users, the request approaches the 29-second API Gateway limit; use a shorter period or CloudWatch Logs Insights at that scale.
+> - `userId` in the per-user table and the CSV is the Cognito user name. `genu_user` in the model invocation logs is the Cognito `sub`, so the two differ for SAML users, for example.
+> - If the user pool already has a group named `SystemAdminGroup`, the deployment fails. Delete or rename that group first.
+
 ## Using a Custom Domain
 
 You can use a custom domain for your website URL. A public hosted zone must already be created in Route53 in the same AWS account. For public hosted zones, please refer to: [Working with public hosted zones - Amazon Route 53](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/AboutHZWorkingWith.html)
@@ -2193,7 +1741,7 @@ If you don't have a public hosted zone in the same AWS account, you can also man
 
 Set the following values:
 
-- `hostName` ... The hostname for your website. An A record will be created by CDK; you don't need to create it in advance
+- `hostName` ... The hostname for your website. An A record will be created by CDK; you don't need to create it in advance. If omitted, the A record is created for `domainName` itself (the zone apex, e.g. `example.com`). The deployment fails if an A record with that name already exists
 - `domainName` ... The domain name of the pre-created public hosted zone
 - `hostedZoneId` ... The ID of the pre-created public hosted zone
 
@@ -2208,19 +1756,6 @@ const envs: Record<string, Partial<StackInput>> = {
     hostedZoneId: 'XXXXXXXXXXXXXXXXXXXX',
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "hostName": "genai",
-    "domainName": "example.com",
-    "hostedZoneId": "XXXXXXXXXXXXXXXXXXXX"
-  }
-}
 ```
 
 ## Using Bedrock from a Different AWS Account
@@ -2359,28 +1894,6 @@ const envs: Record<string, Partial<StackInput>> = {
     ],
   },
 };
-```
-
-**Edit [packages/cdk/cdk.json](/packages/cdk/cdk.json)**
-
-```json
-// cdk.json
-{
-  "context": {
-    "crossAccountBedrockRoleArn": "arn:aws:iam::AccountID:role/PreCreatedRoleName",
-    // Only when using Knowledge Base
-    "ragKnowledgeBaseEnabled": true,
-    "ragKnowledgeBaseId": "YOUR_KNOWLEDGE_BASE_ID",
-    // Only when using agents
-    "agents": [
-      {
-        "displayName": "YOUR AGENT NAME",
-        "agentId": "YOUR_AGENT_ID",
-        "aliasId": "YOUR_AGENT_ALIAS_ID"
-      }
-    ]
-  }
-}
 ```
 
 Run `npm run cdk:deploy` after changing the settings to apply the changes.

@@ -1,10 +1,11 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
 import Button from '../../components/Button';
 import AgentForm, {
   AgentFormData,
 } from '../../components/agentBuilder/AgentForm';
+import useLeaveGuard from '../../hooks/useLeaveGuard';
 import AgentTester from '../../components/agentBuilder/AgentTester';
 import { useAgentBuilder } from '../../hooks/agentBuilder/useAgentBuilder';
 import useAgentBuilderList from '../../hooks/agentBuilder/useAgentBuilderList';
@@ -12,8 +13,24 @@ import {
   PiRobot as RobotIcon,
   PiArrowLeft as BackIcon,
   PiPencilSimple,
+  PiColumnsBold,
   PiEye,
+  PiUploadSimple as ImportIcon,
 } from 'react-icons/pi';
+import {
+  applyImportedAgent,
+  fromPortableAgent,
+  ImportedAgentForm,
+} from '../../utils/agentDefinitionFile';
+import { MODELS } from '../../hooks/useModel';
+import { toAgentFormData } from '../../utils/agentFormData';
+
+type ViewPanel = 'editor' | 'both' | 'preview';
+
+// Tailwind's lg breakpoint, where both panels fit side by side
+const LARGE_SCREEN = '(min-width: 1024px)';
+const isLargeViewport = () =>
+  window.matchMedia?.(LARGE_SCREEN).matches ?? false;
 
 const AgentBuilderEditPage: React.FC = () => {
   const { t } = useTranslation();
@@ -31,8 +48,75 @@ const AgentBuilderEditPage: React.FC = () => {
     null
   );
 
-  // View toggle state for responsive layout
-  const [activeView, setActiveView] = useState<'editor' | 'preview'>('editor');
+  // Which panels show, as on the meeting minutes page: the form, the test
+  // chat, or both side by side (large screens only). A new agent has nothing
+  // to try yet, so it starts with the form alone at a comfortable width; an
+  // agent being edited starts with both, as before.
+  const [isLargeScreen, setIsLargeScreen] = useState(isLargeViewport);
+  const [activeView, setActiveView] = useState<ViewPanel>(() =>
+    isEditMode && isLargeViewport() ? 'both' : 'editor'
+  );
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia?.(LARGE_SCREEN);
+    if (!mediaQuery) return;
+    const handleChange = (e: MediaQueryListEvent | MediaQueryList) => {
+      setIsLargeScreen(e.matches);
+      // Both panels do not fit side by side on a small screen
+      if (!e.matches) {
+        setActiveView((view) => (view === 'both' ? 'editor' : view));
+      }
+    };
+    handleChange(mediaQuery);
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
+
+  // An imported definition stands in for the loaded one, so the form fills
+  // itself from the file rather than the user retyping it. Kept in state so
+  // it survives until they save or leave.
+  const [imported, setImported] = useState<ImportedAgentForm | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const handleImportFile = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      // Cleared straight away, or choosing the same file twice would not fire
+      // a change and the second import would go unnoticed.
+      event.target.value = '';
+      if (!file) return;
+      try {
+        const { form, unavailableModelId } = applyImportedAgent({
+          portable: fromPortableAgent(JSON.parse(await file.text())),
+          // Sharing settings stay with the agent being edited, not the file.
+          current: currentFormData ?? agent,
+          availableModels: MODELS.modelIds,
+        });
+        setImported(form);
+        setImportError(null);
+        setImportNotice(
+          unavailableModelId
+            ? t('agent_builder.import_model_unavailable', {
+                modelId: unavailableModelId,
+              })
+            : null
+        );
+      } catch {
+        setImportError(t('agent_builder.import_failed'));
+        setImportNotice(null);
+      }
+    },
+    [t, currentFormData, agent]
+  );
+
+  // Unsaved: the form differs from the saved agent (an import counts)
+  const unsaved =
+    !!currentFormData &&
+    JSON.stringify(currentFormData) !==
+      JSON.stringify(toAgentFormData(agent ?? {}, MODELS.modelIds[0] || ''));
+  const guard = useLeaveGuard(unsaved);
 
   const handleSave = useCallback(
     async (formData: AgentFormData) => {
@@ -44,11 +128,14 @@ const AgentBuilderEditPage: React.FC = () => {
           modelId: formData.modelId,
           mcpServers: formData.mcpServers as string[], // Explicit type assertion
           codeExecutionEnabled: formData.codeExecutionEnabled,
+          webSearchEnabled: formData.webSearchEnabled,
+          documentSearchEnabled: formData.documentSearchEnabled,
           isPublic: formData.isPublic,
           tags: formData.tags,
           agentId,
         });
         // Navigate back to agent chat page after editing
+        guard.leave();
         navigate(`/agent-builder/${agentId}`);
       } else {
         console.log(
@@ -62,17 +149,20 @@ const AgentBuilderEditPage: React.FC = () => {
           modelId: formData.modelId,
           mcpServers: formData.mcpServers as string[], // Explicit type assertion
           codeExecutionEnabled: formData.codeExecutionEnabled,
+          webSearchEnabled: formData.webSearchEnabled,
+          documentSearchEnabled: formData.documentSearchEnabled,
           isPublic: formData.isPublic,
           tags: formData.tags,
         });
         if (newAgent) {
           console.log('Created agent:', JSON.stringify(newAgent, null, 2));
           // Navigate to agent list after creating new agent
+          guard.leave();
           navigate(`/agent-builder/${newAgent.agentId}`);
         }
       }
     },
-    [agentId, isEditMode, updateAgent, navigate, createAgent]
+    [agentId, isEditMode, updateAgent, navigate, createAgent, guard]
   ); // Remove function dependencies
 
   const handleCancel = useCallback(() => {
@@ -127,20 +217,34 @@ const AgentBuilderEditPage: React.FC = () => {
 
   return (
     <div className="w-full px-8 py-8">
-      {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      {guard.dialog}
+      {/* Header: actions, the title in the middle and the panel toggle, laid
+          out as on the meeting minutes page */}
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div className="flex flex-1 items-center gap-4">
           <Button outlined onClick={handleCancel}>
             <BackIcon className="h-4 w-4 sm:mr-2" />
             <span className="hidden sm:inline">{t('common.back')}</span>
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
-          </div>
+          <Button outlined onClick={() => fileInput.current?.click()}>
+            <ImportIcon className="h-4 w-4 sm:mr-2" />
+            <span className="hidden sm:inline">
+              {t('agent_builder.import')}
+            </span>
+          </Button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportFile}
+            className="hidden"
+          />
         </div>
 
-        {/* View Toggle for small screens - aligned with title on right */}
-        <div className="lg:hidden">
+        <h1 className="text-xl font-semibold">{title}</h1>
+
+        {/* Panel toggle, as on the meeting minutes page */}
+        <div className="flex flex-1 justify-end">
           <div className="flex rounded border text-xs font-bold">
             <div
               className={`my-1 ml-1 flex cursor-pointer items-center rounded px-2 py-1 ${
@@ -154,6 +258,20 @@ const AgentBuilderEditPage: React.FC = () => {
                 {t('agent_builder.editor')}
               </span>
             </div>
+            {isLargeScreen && (
+              <div
+                className={`my-1 flex cursor-pointer items-center rounded px-2 py-1 ${
+                  activeView === 'both'
+                    ? 'bg-gray-600 text-white'
+                    : 'text-gray-600'
+                }`}
+                onClick={() => setActiveView('both')}>
+                <PiColumnsBold className="text-base sm:mr-1" />
+                <span className="hidden sm:inline">
+                  {t('agent_builder.both_panel')}
+                </span>
+              </div>
+            )}
             <div
               className={`my-1 mr-1 flex cursor-pointer items-center rounded px-2 py-1 ${
                 activeView === 'preview'
@@ -170,13 +288,31 @@ const AgentBuilderEditPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Content - Large screens: side-by-side, Small screens: toggle view */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        {/* Agent Configuration - Always visible on large screens, toggle on small */}
+      {importError && (
+        <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {importError}
+        </div>
+      )}
+      {importNotice && (
+        <div className="mb-4 rounded border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+          {importNotice}
+        </div>
+      )}
+
+      {/* Content: the form, the test chat, or both side by side */}
+      <div
+        className={`grid gap-8 ${activeView === 'both' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        {/* Agent Configuration; alone, it keeps a width that is easy to read */}
         <div
-          className={`space-y-6 ${activeView !== 'editor' ? 'hidden lg:block' : ''}`}>
+          className={`space-y-6 ${
+            activeView === 'preview'
+              ? 'hidden'
+              : activeView === 'editor'
+                ? 'mx-auto w-full max-w-4xl'
+                : ''
+          }`}>
           <AgentForm
-            initialData={agent || undefined}
+            initialData={imported || agent || undefined}
             onSave={handleSave}
             onCancel={handleCancel}
             onFormDataChange={handleFormDataChange}
@@ -189,7 +325,7 @@ const AgentBuilderEditPage: React.FC = () => {
         {/* Agent Testing - Always visible on large screens, toggle on small */}
         {(currentFormData || agent) && (
           <div
-            className={`space-y-6 ${activeView !== 'preview' ? 'hidden lg:block' : ''}`}>
+            className={`space-y-6 ${activeView === 'editor' ? 'hidden' : ''}`}>
             <AgentTester
               agent={{
                 // Use current form data if available, otherwise use existing agent data
@@ -203,6 +339,9 @@ const AgentBuilderEditPage: React.FC = () => {
                       mcpServers: currentFormData.mcpServers as string[],
                       codeExecutionEnabled:
                         currentFormData.codeExecutionEnabled,
+                      webSearchEnabled: currentFormData.webSearchEnabled,
+                      documentSearchEnabled:
+                        currentFormData.documentSearchEnabled,
                       isPublic: currentFormData.isPublic,
                       tags: currentFormData.tags,
                       isMyAgent: true,

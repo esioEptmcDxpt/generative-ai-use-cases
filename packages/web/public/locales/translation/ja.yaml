@@ -1,3 +1,33 @@
+admin:
+  active_users: 利用ユーザー数
+  clear_filter: 全ユーザーに戻す
+  cost: コスト
+  cost_note: コストは、各モデルを呼び出しているリージョンの AWS の定価（オンデマンド、USD）で計算しています。割引、Savings Plans、無料枠は反映されません。実際の請求額は AWS Cost Explorer で確認してください。
+  description: GenU が記録している全ユーザーのトークン利用量です。詳しい分析は、Bedrock のモデル呼び出しログを CloudWatch Logs Insights で集計してください。
+  download_csv: CSV をダウンロード
+  executions: 実行回数
+  filter_selected: '選択した {{users}} 人で集計'
+  filtered_to_users: '選択した {{users}} 人の集計を表示しています'
+  last_active: 最終利用日
+  last_n_days: '過去 {{days}} 日'
+  load_failed: 利用量を読み込めませんでした。
+  model: モデル
+  models_heading: モデル別
+  next: 次へ
+  no_price: 価格不明
+  page_range: '{{total}} 人中 {{from}}〜{{to}} 人目'
+  period: 期間
+  previous: 前へ
+  pricing_note: '{{date}} 時点の定価'
+  scope_note: GenU がチャットのメッセージと一緒に保存したテキスト生成の分だけを数えています。エージェント（Bedrock Agents、AgentCore）や画像・動画の生成は含みません。
+  search_users: ユーザーを検索
+  select_page: このページのユーザーをすべて選択
+  title: 管理
+  tokens: トークン（入力・出力・キャッシュ）
+  too_many_selected: '選択できるのは {{max}} 人までです'
+  unpriced_models: '定価がないためコストに含めていないモデル: {{models}}'
+  user: ユーザー
+  users_heading: ユーザー別
 agent:
   drop_files: ファイルをドロップしてアップロード
   title: Agent チャット
@@ -20,6 +50,7 @@ agent_builder:
   arguments_placeholder: パッケージ名 引数1 引数2
   basic_information: 基本情報
   bedrock_agent_description: 特別な機能を持つ事前設定済みのBedrockエージェント
+  both_panel: 両方表示
   chat: チャット
   check_back_later_description: 公開エージェントについては後でもう一度確認してください
   clone: クローン
@@ -40,9 +71,13 @@ agent_builder:
   description_label: 説明
   description_placeholder: エージェントの機能を説明してください...
   description_too_long: 説明は500文字以下である必要があります
+  document_search: 社内文書の検索
+  document_search_description: 質問に必要なときだけ、RAG チャット（Knowledge Base）の文書を検索し、出典を示して答えます。検索できる文書は、使っている利用者が RAG チャットで見られる範囲と同じです。
   edit_agent: エージェントを編集
   editor: エディター
   enable_code_execution: コード実行を有効にする
+  enable_document_search: 社内文書の検索を有効にする
+  enable_web_search: Web検索を有効にする
   enter_agent_name: エージェント名を入力
   enter_system_prompt: エージェントの動作を定義するシステムプロンプトを入力
   enter_tags_comma_separated: タグをカンマ区切りで入力
@@ -50,6 +85,8 @@ agent_builder:
   environment_variables: 環境変数
   environment_variables_label: 環境変数
   example_github: GitHub
+  expand_prompt: 広げて編集
+  export: エクスポート
   external: 外部
   external_agent_description: 特別な機能を持つ事前設定済みの外部エージェント
   external_agents: 外部エージェント
@@ -60,9 +97,14 @@ agent_builder:
   failed_to_update_agent: エージェントの更新に失敗しました
   favorites: お気に入り
   filter_by_tag: タグでフィルター
+  generate_from_name_description: 「AIにより生成する」で、名前と説明からシステムプロンプトを作れます。
+  generate_needs_name_description: 先に名前と説明を入力してください。「AIにより生成する」で、そこからシステムプロンプトを作れます。
   generate_short: 生成
   generate_with_ai: AIにより生成する
   generating_prompt: システムプロンプトを生成中...
+  import: インポート
+  import_failed: エージェント定義として読み込めませんでした
+  import_model_unavailable: 'ファイルのモデル（{{modelId}}）はこの環境では使えないため、利用可能な最初のモデルを選択しました'
   loading_agent: エージェントを読み込み中...
   mcp_server_configuration: MCPサーバー設定
   mcp_server_description: エージェントに追加機能を提供するMCPサーバーを選択してください。これらのサーバーはセキュリティのため管理者によって事前設定されています。
@@ -84,6 +126,8 @@ agent_builder:
   overwrite_prompt_message: すでにシステムプロンプトが入力されています。AIで生成したプロンプトで上書きしますか？
   overwrite_prompt_title: システムプロンプトの上書き確認
   preview: プレビュー
+  prompt_length: '{{lines}} 行・{{chars}} 文字'
+  prompt_position: '{{line}} 行目 / {{lines}} 行・{{chars}} 文字'
   public: 公開エージェント
   public_sharing_description: >-
     このエージェントを公開し、他のユーザーが発見して利用できるようにします。エージェントはすべてのユーザーに表示されますが、オリジナルを変更することはできません。
@@ -109,6 +153,9 @@ agent_builder:
   title: エージェントビルダー
   tool_settings: ツール設定
   updated: 更新日
+  web_search: Web検索
+  web_search_description: >-
+    このエージェントが最新情報を Web 検索できるようにします。検索クエリは AWS 内で処理され、第三者の検索エンジンには送信されません。
 agent_core:
   agent_list: エージェント一覧
   description_label: 説明
@@ -136,6 +183,12 @@ chart:
   zoom: チャートを拡大
 chat:
   advanced_options: 高度なオプション
+  context_gauge_critical: 会話の量が上限に近づいています。
+  context_gauge_help: この会話をあとどれくらい続けられるかの目安です。これまでのやり取りと添付ファイルは、送信のたびにまとめてモデルに送られます。
+  context_gauge_label: '会話の残り {{percent}}%'
+  context_gauge_new_chat: 新しいチャットを開始
+  context_gauge_warning: 会話が長くなってきました。
+  continue_output: 続きを出力
   create_link: リンクの作成
   create_link_message: リンクを作成することで、このアプリケーションにログイン可能な全ユーザーに対して会話履歴を公開します。
   create_system_prompt: システムプロンプトの作成
@@ -148,12 +201,22 @@ chat:
   hint_cmd_enter: ⌘ + Enter で送信
   hint_ctrl_enter: Ctrl + Enter で送信
   history: 履歴
+  history_last_30_days: 過去 30 日間
+  history_last_7_days: 過去 7 日間
+  history_pinned: ピン留め
+  history_today: 今日
+  history_yesterday: 昨日
   initialize: 初期化
+  more_actions: その他の操作
   open_link: リンクを開く
+  pin: ピン留めする
+  pinned: ピン留め済み
   prompt_examples: プロンプト例
+  rename: 名前を変更
   save: 保存
   saved_system_prompts: 保存したシステムプロンプト
   search_by_title: 件名で検索
+  set_default_system_prompt: 新しいチャットをこのシステムプロンプトで始める
   settings: 設定
   share: シェアする
   share_conversation: 会話履歴のシェア
@@ -161,6 +224,8 @@ chat:
   show_system_prompt: システムプロンプトの表示
   system_prompt: システムプロンプト
   title: チャット
+  unpin: ピン留めを外す
+  unset_default_system_prompt: 新しいチャットをこのシステムプロンプトで始めるのをやめる
   view_prompt_examples: プロンプト例を見る
 claude:
   SIO:
@@ -246,6 +311,7 @@ common:
   collapse: 折りたたみ
   colon: ':'
   complete: 完了
+  copy_table: 表をコピー
   create: 作成
   default: デフォルト
   delete: 削除
@@ -475,19 +541,39 @@ dialog:
     message: このページから移動すると、入力内容が失われます。本当に移動しますか？
     title: 入力内容が保存されていません
 drawer:
-  sub: 🚅電気SIO ver.
+  add_to_sidebar: サイドバーに追加
   ai_services: AI サービス
   builder_mode: ビルダーモード
+  collapse_sidebar: サイドバーを折りたたむ
   done: 完了
+  edit_favorites: サイドバーに表示するユースケースを選ぶ
+  expand_sidebar: サイドバーを展開
   generative_ai: (生成 AI)
+  mode_builder: ビルダー
+  remove_from_sidebar: サイドバーから削除
+  resize_sections: 区切りの高さを変える（ドラッグ、ダブルクリックで元に戻す）
+  resize_sidebar: サイドバーの幅を調整
+  sub: 🚅電気SIO ver.
   tools: ツール
   use_cases: ユースケース
 error:
   streamingError:
     ACCESS_DENIED: 選択されたモデルが有効化されていません。Amazon Bedrock コンソールでモデルを有効化してください。
-    PAYLOAD_TOO_LARGE: 添付ファイルのサイズが大きすぎます。ファイルサイズまたは添付数を減らして再度お試しください。
+    ATTACHMENTS_TOO_LARGE: この会話の添付ファイルの合計が大きすぎて送信できません（合計で約 22 MB まで）。これまでに添付したファイルも毎回一緒に送られ、合計に含まれます。新しい添付を外すか小さくするか、新しいチャットを開始してください。
+    ATTACHMENT_NOT_FOUND: 添付ファイルを読み込めませんでした。削除された可能性があります。新しいチャットを開始して、もう一度添付してください。
+    CONTEXT_TOO_LONG: 会話または添付ファイルが長すぎてモデルが読み込めません。添付の内容（ページ数・行数・シート数）を減らすか、新しいチャットを開始してください。
+    DEPENDENCY_FAILED: エージェントまたはナレッジベースが呼び出したリソース（アクショングループの Lambda 関数など）でエラーが発生しました。設定とログを確認して、再度お試しください。
+    DOCUMENT_TOO_LARGE: 書類のサイズが大きすぎて送信できません。書類を分割するか内容を減らしてから、再度お試しください。
+    DUPLICATE_FILE_NAME: この会話の中に同じ名前のファイルが複数あります（以前に添付したファイルも含みます）。ファイル名を変更して添付し直すか、新しいチャットを開始してください。
+    EMPTY_MESSAGE: 会話に空のメッセージが含まれているため、続けられません。新しいチャットを開始してください。
+    IMAGE_DIMENSIONS_TOO_LARGE: 画像の縦横が大きすぎます。各辺を 8,000 ピクセル以下にしてください（この会話の画像が多いときは、これまでに添付した画像も含めて 3,000 ピクセル以下）。画像を縮小して添付し直すか、新しいチャットを開始してください。
+    IMAGE_TOO_LARGE: 画像のサイズが大きすぎます。画像は 1 ファイルあたり 3.75 MB までです。
+    INVALID_FILE_NAME: ファイル名を利用できません。英数字だけの短い名前に変更してから添付し直してください。
+    PAYLOAD_TOO_LARGE: 添付ファイルの合計が大きすぎて送信できません。この会話でこれまでに添付したファイルも毎回一緒に送られ、合計に含まれます。新しい添付を外すか小さくするか、新しいチャットを開始してください。
     THROTTLING: サーバーが混み合っています。しばらく待ってから再度お試しください。
+    TOO_MANY_DOCUMENTS: 添付されている書類が多すぎます。この会話でこれまでに添付した書類も数に含まれます。添付を減らすか、新しいチャットを開始してください。
     UNKNOWN_ERROR: エラーが発生しました。再度お試しいただくか、管理者にお問い合わせください。
+    UNSUPPORTED_FILE_TYPE: この形式のファイルには対応していません。
 feedback:
   additional_feedback: 他にフィードバックがありましたら、入力してください。(任意)
   reason_error: 理由を選択してください。
@@ -500,6 +586,9 @@ feedback:
 files:
   error:
     fileCountExceeded: ファイル数は {{maxCount}} 個以下にしてください。
+    fileCountExceededExceptPdf: PDF 以外の書類は {{maxCount}} 個以下にしてください。
+    fileCountExceededInChat: この会話では、これまでに書類を {{previousCount}} 個添付しています。1つの会話で添付できる書類は {{maxCount}} 個までです。添付を減らすか、新しいチャットを開始してください。
+    fileCountExceededInChatExceptPdf: この会話では、これまでに PDF 以外の書類を {{previousCount}} 個添付しています。1つの会話で添付できる PDF 以外の書類は {{maxCount}} 個までです。添付を減らすか、新しいチャットを開始してください。
     fileSizeExceeded: ファイルサイズは {{maxSize}} MB 以下にしてください。
     imageCountExceeded: 画像数は {{maxCount}} 個以下にしてください。
     invalidExtension: '{{fileName}} は許可されていない拡張子です。許可されている拡張子は {{acceptedExtensions}} です。'
@@ -589,8 +678,14 @@ image:
   load_error: '[画像エラー: {{error}}]'
 inputs:
   attachment: 添付ファイル
+  model: モデル
   reasoning: 深く考える
   setting: 設定
+  voice_error_failed: 音声を文字にできませんでした。もう一度お試しください。
+  voice_error_micDenied: マイクを使えません。ブラウザでマイクの利用を許可してください。
+  voice_error_tooShort: 録音が短すぎます。もう少し長く話してください。
+  voice_input: 音声で入力
+  voice_stop: 録音を止めて文字にする
 landing:
   alert:
     description: >-
@@ -764,10 +859,16 @@ language:
   th: タイ語
   vi: ベトナム語
   zh: 中国語
+maintenance:
+  description: 現在この環境は一時的に利用できません。しばらくしてからお試しください。
+  title: メンテナンス中です
+
 mcp_chat:
   loading_message: MCP サーバーと接続しています。時間がかかる場合があります。そのまま待機してください...
   title: MCP チャット
 meetingMinutes:
+  auto_detect_candidates: '自動判定の候補: {{languages}}'
+  auto_detect_change: 設定で変更
   auto_generate: 自動生成
   bidirectional: 双方向翻訳
   both_panel: 両方表示
@@ -779,6 +880,7 @@ meetingMinutes:
   diagram_options: 生成する図の種類
   diagram_sequence: シーケンス図（関係性）
   diagram_timeline: タイムライン（期限・スケジュール）
+  edit_in_writer: 執筆で編集
   frequency: 生成頻度
   frequency_10min: 10分ごと
   frequency_1min: 1分ごと
@@ -862,10 +964,10 @@ navigation:
   promptOptimization: プロンプト最適化
   ragChat: SIO-AI
   search: 文書検索🔎
-  sub: 🚅電気SIO ver.
   settings: 設定
   speechRecognition: 音声認識
   speechToSlides: 音声からスライド作成
+  sub: 🚅電気SIO ver.
   summary: 要約
   textGeneration: 文章生成
   translation: 翻訳
@@ -908,8 +1010,8 @@ rag:
   noDocuments: >-
     参考ドキュメントが見つかりませんでした。以下をご確認ください： - 対象ドキュメントが Amazon Kendra のデータソースに追加されているか -
     Amazon Kendra のデータソースが同期されているか - 入力の表現を変えてみてください
-  notitledoc: 無名のドキュメント
   no_settings_found: 設定が見つかりませんでした。
+  notitledoc: 無名のドキュメント
   page: ページ
   please_refer: をご参照ください。
   ragcan: RAG (Retrieval Augmented Generation)手法のチャットを行うことができます。
@@ -917,8 +1019,8 @@ rag:
   retrieving: Kendra から参考ドキュメントを取得しています...
   searchresult: 検索結果
   speed: スピード型
-  title: SIO-AI (AI文書検索システム)
   strong: 万能型
+  title: SIO-AI (AI文書検索システム)
   tr: ＜参考＞2025年4月から名称を変更しています。旧称：電力AIチャット
 research:
   description: 業種・業界問わず様々なリサーチタスクを Web 検索を駆使して実施し、詳細な調査レポートを作成します。
@@ -960,19 +1062,23 @@ setting:
     show_email: メールアドレスの表示
     show_tools: ツールの表示
     show_use_case_builder: ユースケースビルダーの表示
-    stats: 利用統計
+    show_voice_input: 音声入力ボタンの表示
+    transcribe_languages: 音声認識の自動判定言語
+    transcribe_languages_help: 音声認識の言語を「自動」にしたとき（議事録生成・音声入力・ファイルの文字起こし）に、判定の候補とする言語です。2〜5 個選んでください。多く選ぶほど、短い発話で言語を取り違えやすくなります。
     typing_animation: タイピングアニメーション
     version: バージョン
     version_help: generative-ai-use-cases の package.json の version を参照しています
-  recent_updates: 最近のアップデート
+  release_notes: リリースノート
+  release_notes_unavailable: このバージョンのリリースノートはありません。
   signout: サインアウト
-  system: システム設定
+  tabs:
+    account: アカウント
+    general: 一般
+    system: システム
+    usage: 使用量
   update:
-    message: >-
-      GitHub にアップデートがあります。最新の機能を利用したい場合は <0>generative-ai-use-cases</0> の main
-      ブランチを pull して再度デプロイしてください。
-  user: ユーザー設定
-  view_all_updates: 全てのアップデートを見る
+    message: '新しいバージョン {{version}} がリリースされています。<0>リリースノート</0>を確認し、<1>アップデート方法</1>に沿ってアップデートしてください。'
+  view_all_release_notes: すべてのリリースノートを見る
 shared:
   contact_admin: 管理者に問い合わせてください。
   error: エラー
@@ -1014,11 +1120,14 @@ speechToSlides:
 stat:
   cache_read_tokens: キャッシュ読込
   cache_write_tokens: キャッシュ書込
+  daily_cost: 日別のコスト
   daily_token_usage: 利用トークン
+  estimated_cost_note: AWS の定価での目安です。実際の請求額とは異なります
   input_tokens: 入力
   last_7_days: 過去7日
   model_executions: モデル実行回数
   no_data_available: データがありません
+  other_models: その他のモデル
   output_tokens: 出力
   title: 統計
   usecase_distribution: ユースケース実行回数
@@ -1038,27 +1147,65 @@ svg:
   show_code: コードを表示
   show_preview: プレビューを表示
   svg_error: 'SVG出力エラー: '
+trace_step:
+  current_time: 時刻を確認
+  input: 入力
+  other: '{{tool}} を使う'
+  prepare_tools: ツールを準備
+  quoted: '「{{text}}」'
+  read_aws_docs: AWS のドキュメントを読む
+  read_page: ページを読む
+  run_code: コードを実行
+  running: 実行中
+  search_aws_docs: AWS のドキュメントを検索
+  subagent: サブエージェントに依頼
+  summary: '{{count}} ステップ'
+  update_plan: 計画を更新
+  web_search: Web を検索
 transcribe:
+  audio_source_lost: 音声ソースが利用できなくなったため、文字起こしを停止しました
   detailed_parameters: 詳細なパラメータ
   direct_input: 直接入力
   direct_input_instruction: 下の「文字起こし」エリアに議事録の元となるテキストを直接入力してください。
   direct_input_placeholder: ここに議事録の元となるテキストを入力してください...
   file_too_large: ファイルサイズが上限（2GB）を超えています。音声のみのファイルに変換するなどしてサイズを小さくしてください。
   file_upload: ファイルアップロード
+  job_delete: 削除
+  job_delete_confirmation: '{{fileName}} の文字起こしを削除しますか？文字起こしの結果も削除され、元に戻せません。'
+  job_delete_error: 削除に失敗しました
+  job_deleted: '{{fileName}} を削除しました'
+  job_expires: '{{date}} まで保持'
+  job_list: ジョブ一覧
+  job_no_jobs: 文字起こしジョブはありません
+  job_result_error: 文字起こし結果の取得に失敗しました
+  job_result_expired: 文字起こしの結果は削除されています。
+  job_show_result: 結果を表示
+  job_status_COMPLETED: 完了
+  job_status_FAILED: 失敗
+  job_status_IN_PROGRESS: 処理中
+  job_status_QUEUED: 待機中
   max_speakers: Max Speakers
   max_speakers_help: 認識する話者の最大数
   mic_input: マイク入力
+  reconnect_failed: 文字起こしの再接続に失敗したため、停止しました。もう一度文字起こしを開始してください
+  reconnecting: 文字起こしの接続が切断されたため、自動的に再接続しています
   result_placeholder: 音声認識結果がここに表示されます
+  retention_notice: 音声は文字起こしの終了後に削除されます。結果は、ジョブを削除するまで保持されます。保持期限がある場合は、各ジョブに日付が表示されます。
   screen_audio: スクリーン音声
   screen_audio_error: スクリーン音声エラー
   screen_audio_notice: 'Windows の場合:「画面全体」タブより、「システム音声も共有する」を ON にしてください。Mac の場合:「Chrome Tab」から、「Also share tab audio」を ON にしてください。Chrome と Edge は動作します。Firefox は動作しません。'
   select_input_method: マイク入力 or ファイルアップロードから選択してください
+  selected_files: '{{count}} 件のファイルを選択中'
   speaker_names: 話し手の名前（カンマ区切り）
   speaker_recognition: 話者認識
-  start_recording: 録音を開始する
-  stop_recording: 録音を停止する
+  start_bulk: '文字起こしを開始（{{count}} 件）'
+  start_recording: 文字起こしを開始する
+  stop_recording: 文字起こしを停止する
   supported_files: mp3, mp4, wav, flac, ogg, amr, webm, m4a ファイルが利用可能です
   title: 音声認識
+  upload_error: アップロードに失敗しました
+  upload_uploading: アップロード中
+  upload_waiting: 待機中
   voice_transcription: 音声文字起こし
 translate:
   additional_context: 追加コンテキスト
@@ -1108,7 +1255,6 @@ useCaseBuilder:
     summarize_article_description: >-
       OGP（記事のリンクをシェアする際に表示される記事のプレビュー）用に、記事を要約します。OGP
       を適切に設定することで、記事がシェアされた際に記事の概要を正しく伝えることができます。
-  builderMode: ビルダーモード
   cancel: キャンセル
   create: 作成
   createDescription: ユースケースを作成します。プレビューで動作確認してから作成してください。作成後に編集することも可能です。
@@ -1126,13 +1272,14 @@ useCaseBuilder:
   enterPromptTemplate: プロンプトテンプレートを入力してください
   enterTitle: タイトルを入力してください
   error:
-    duplicate_select_options: '{{select:{{label}}}} に重複したオプションが含まれています。'
-    empty_select_options: '{{select:{{label}}}} に空のオプションが含まれています。'
+    duplicate_select_options: '{{placeholder}} に重複したオプションが含まれています。'
+    empty_select_options: '{{placeholder}} に空のオプションが含まれています。'
+    invalid_kb_filter: 'retrieveKnowledgeBase{{label}} の絞り込みが正しくありません: {{message}}'
     missing_kb_text_form: >-
-      Knowledge Base の検索クエリを入力するためのフォーム {{text{{label}}}}
+      Knowledge Base の検索クエリを入力するためのフォーム {{placeholder}}
       をプロンプテンプレートに内に記述してください。
     missing_select_options: '{{select}} にオプションが設定されていません。{{select:ラベル:オプション1,オプション2}} のように設定してください'
-    missing_text_form: Amazon Kendra の検索クエリを入力するためのフォーム {{text{{label}}}} をプロンプテンプレートに内に記述してください。
+    missing_text_form: Amazon Kendra の検索クエリを入力するためのフォーム {{placeholder}} をプロンプテンプレートに内に記述してください。
     rag_kendra_not_enabled: >-
       プロンプトテンプレート内で {{retrieveKendra}} が指定されていますが GenU で RAG チャット (Amazon
       Kendra) が有効になっていません。
@@ -1230,6 +1377,10 @@ useCaseBuilder:
         {{text:質問}}
         </質問>
       title: シンプルな RAG
+    retrieveKnowledgeBaseFilterDescription: >-
+      ラベルのあとにメタデータの JSON を続けると、検索する文書をメタデータで絞り込めます（下の例）。属性に値だけを書くと一致、演算子を書くと比較になります。使える演算子は equals、notEquals、greaterThan、greaterThanOrEquals、lessThan、lessThanOrEquals、in、notIn、startsWith、stringContains、listContains です。条件はすべて満たす文書だけが対象になり、管理者が設定した絞り込みにさらに掛かります。
+    retrieveKnowledgeBaseFilterExample:
+      title: メタデータで絞り込む例
     selectPlaceholderDescription: >-
       {{select}} はセレクトボックスを定義するための placeholder です。 {{select}}
       はラベルとオプションを省略できません。 必ず {{select:ラベル:選択肢1,選択肢2}} のように記述します。
@@ -1283,6 +1434,7 @@ useCaseBuilder:
   modelNotFixedDescription: モデル選択の UI が表示され、ユーザーは自由にモデルを選択できます。
   myUseCases: マイユースケース
   noMyUseCases: マイユースケースがありません。
+  noPublicUseCases: 公開ユースケースはまだありません。
   noUpdateContent: 更新内容がありません
   noUserInput: ユースケースがユーザーの入力を受け付けていません。プロンプトテンプレートに placeholder を追加するか、ファイル添付を ON にしてください。
   notExistOrNotShared: このユースケースは存在しないか、共有されていないユースケースです。
@@ -1295,6 +1447,8 @@ useCaseBuilder:
     ユーザーの入力を受け付けないユースケースは作成できません。プロンプトテンプレートに Placeholder を定義するか、ファイル添付を ON
     にしてください。
   promptTemplatePlaceholder: プロントテンプレートの書き方については、「ヘルプ」か「サンプル集」をご覧ください。
+  publicUseCases: 公開ユースケース
+  publicUseCasesDescription: ユーザーが共有したユースケースです。このアプリケーションにログインできる全ユーザーが利用できます。
   recentlyUsed: 利用履歴
   resultPlaceholder: ここに結果が表示されます
   returnToTop: TOP画面に戻る
@@ -1379,9 +1533,14 @@ videoAnalyzer:
 voiceChat:
   close: セッションを終了する
   default_system_prompt: You are an AI assistant.
+  gender:
+    feminine: 女性的な声
+    masculine: 男性的な声
   im_listening: 発言してください
+  multilingual: 多言語
   start: セッションを始める
   title: 音声チャット
+  voice: 声
 webcontent:
   additional_context: 追加コンテキスト
   additional_context_placeholder: '追加で考慮してほしい点を入力することができます（例: 要約して）'
@@ -1463,6 +1622,7 @@ writer:
   saved: 保存済み
   saving: 保存中
   system: システム
+  table: 表
   textEditorDescription: >-
     このエディタは通常のテキストエディタとして使用できます。太字、斜体、リスト、見出しなどの基本的な書式設定をサポートしています。また、執筆中の文字数も表示されます。
   title: 執筆

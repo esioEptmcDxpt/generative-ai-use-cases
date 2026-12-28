@@ -12,6 +12,7 @@ import {
 import LandingPage from './pages/LandingPage';
 import Setting from './pages/Setting';
 import StatPage from './pages/StatPage.tsx';
+import AdminPage from './pages/AdminPage.tsx';
 import ChatPage from './pages/ChatPage';
 import SharedChatPage from './pages/SharedChatPage';
 import SummarizePage from './pages/SummarizePage';
@@ -46,11 +47,13 @@ import UseCaseBuilderRoot from './UseCaseBuilderRoot.tsx';
 import UseCaseBuilderExecutePage from './pages/useCaseBuilder/UseCaseBuilderExecutePage.tsx';
 import UseCaseBuilderSamplesPage from './pages/useCaseBuilder/UseCaseBuilderSamplesPage.tsx';
 import UseCaseBuilderMyUseCasePage from './pages/useCaseBuilder/UseCaseBuilderMyUseCasePage.tsx';
+import UseCaseBuilderPublicUseCasePage from './pages/useCaseBuilder/UseCaseBuilderPublicUseCasePage.tsx';
 import { optimizePromptEnabled } from './hooks/useOptimizePrompt';
 import GenerateDiagramPage from './pages/GenerateDiagramPage.tsx';
 import WriterPage from './pages/WriterPage.tsx';
 import useUseCases from './hooks/useUseCases';
 import { Toaster } from 'sonner';
+import MaintenanceGate from './components/MaintenanceGate';
 
 const ragEnabled: boolean = import.meta.env.VITE_APP_RAG_ENABLED === 'true';
 const ragKnowledgeBaseEnabled: boolean =
@@ -71,6 +74,7 @@ const {
   imageGenModelIds,
   videoGenModelIds,
   speechToSpeechModelIds,
+  flowChatEnabled,
 } = MODELS;
 const useCaseBuilderEnabled: boolean =
   import.meta.env.VITE_APP_USE_CASE_BUILDER_ENABLED === 'true';
@@ -89,6 +93,10 @@ const routes: RouteObject[] = [
   {
     path: '/stats',
     element: <StatPage />,
+  },
+  {
+    path: '/admin',
+    element: <AdminPage />,
   },
   {
     path: '/chat',
@@ -168,14 +176,18 @@ const routes: RouteObject[] = [
         element: <OptimizePromptPage />,
       }
     : null,
-  {
-    path: '/transcribe',
-    element: <TranscribePage />,
-  },
-  {
-    path: '/flow-chat',
-    element: <FlowChatPage />,
-  },
+  enabled('transcribe')
+    ? {
+        path: '/transcribe',
+        element: <TranscribePage />,
+      }
+    : null,
+  flowChatEnabled
+    ? {
+        path: '/flow-chat',
+        element: <FlowChatPage />,
+      }
+    : null,
   visionEnabled && enabled('videoAnalyzer')
     ? {
         path: '/video-analyzer',
@@ -276,6 +288,10 @@ const useCaseBuilderRoutes: RouteObject[] = [
     element: <UseCaseBuilderMyUseCasePage />,
   },
   {
+    path: `/use-case-builder/public`,
+    element: <UseCaseBuilderPublicUseCasePage />,
+  },
+  {
     path: `/use-case-builder/new`,
     element: <UseCaseBuilderEditPage />,
   },
@@ -334,10 +350,12 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {/* eslint-disable-next-line @shopify/jsx-no-hardcoded-content */}
     <React.Suspense fallback={<div>Loading...</div>}>
-      <Authenticator.Provider>
-        <RouterProvider router={router} />
-        <Toaster />
-      </Authenticator.Provider>
+      <MaintenanceGate>
+        <Authenticator.Provider>
+          <RouterProvider router={router} />
+          <Toaster />
+        </Authenticator.Provider>
+      </MaintenanceGate>
     </React.Suspense>
   </React.StrictMode>
 );

@@ -1,5 +1,6 @@
 import { Stack, StackProps, CfnOutput } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
+import { IVpc, ISubnet } from 'aws-cdk-lib/aws-ec2';
 import { GenericAgentCore } from './construct/generic-agent-core';
 import { ProcessedStackInput } from './stack-input';
 import { BucketInfo } from 'generative-ai-use-cases';
@@ -7,6 +8,10 @@ import { REMOTE_OUTPUT_KEYS } from './remote-output-keys';
 
 export interface AgentCoreStackProps extends StackProps {
   readonly params: ProcessedStackInput;
+  // Pre-resolved VPC + subnets from ClosedNetworkStack (closed network mode).
+  // When provided, AgentCore Runtime is deployed inside this VPC and reuses its endpoints.
+  readonly vpc?: IVpc;
+  readonly subnets?: ISubnet[];
 }
 
 export class AgentCoreStack extends Stack {
@@ -21,15 +26,24 @@ export class AgentCoreStack extends Stack {
     if (params.createGenericAgentCoreRuntime || params.agentBuilderEnabled) {
       this.genericAgentCore = new GenericAgentCore(this, 'GenericAgentCore', {
         env: params.env,
+        mainRegion: params.region,
         createGenericRuntime: params.createGenericAgentCoreRuntime,
         createAgentBuilderRuntime: params.agentBuilderEnabled,
+        modelIds: params.modelIds.map((model) => model.modelId),
         isAgentCoreNetworkPrivate: params.isAgentCoreNetworkPrivate,
         agentCoreVpcId: params.agentCoreVpcId,
         agentCoreSubnetIds: params.agentCoreSubnetIds,
+        vpc: props.vpc,
+        subnets: props.subnets,
         gatewayArns: params.agentCoreGatewayArns ?? undefined,
+        closedNetworkMode: params.closedNetworkMode,
+        webSearchEnabled:
+          params.agentBuilderEnabled && params.agentBuilderWebSearchEnabled,
+        webSearchExcludeDomains:
+          params.agentBuilderWebSearchExcludeDomains ?? undefined,
       });
 
-      // Export runtime info for cross-region access via cdk-remote-stack (only if values exist)
+      // Outputs read by GenerativeAiUseCasesStack via StackOutputs, also across Regions (only if values exist)
       if (
         params.createGenericAgentCoreRuntime &&
         this.genericAgentCore.deployedGenericRuntimeArn
@@ -81,6 +95,11 @@ export class AgentCoreStack extends Stack {
       new CfnOutput(this, REMOTE_OUTPUT_KEYS.FILE_BUCKET_NAME, {
         value: this.genericAgentCore.fileBucket.bucketName,
       });
+
+      // The main stack no longer imports the bucket name. This stack deploys
+      // first, and CloudFormation refuses to delete an export another stack
+      // still imports, so the export is kept until both stacks are updated.
+      this.exportValue(this.genericAgentCore.fileBucket.bucketName);
     }
   }
 
@@ -124,5 +143,10 @@ export class AgentCoreStack extends Stack {
    */
   public get fileBucketInfo(): BucketInfo | undefined {
     return this.genericAgentCore?.fileBucketInfo;
+  }
+
+  /** Execution role of the runtimes (see GenericAgentCore.runtimeRole). */
+  public get runtimeRole() {
+    return this.genericAgentCore?.runtimeRole;
   }
 }
