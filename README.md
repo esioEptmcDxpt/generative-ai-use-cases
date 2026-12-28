@@ -314,10 +314,11 @@ This library is licensed under the MIT-0 License. See the LICENSE file.
 - Claude Sonnet 5.6 と GLM 5.4 を `model.ts` に追加し、使用モデルを更新。提供が終了した `amazon.nova-sonic-v1:0` と `amazon.nova-canvas-v1:0` の使用を中止。
 - 画像生成・動画生成のモデルは東京で提供されていないため、`us-west-2` を指定。
 - 社内 IP (`157.71.0.0/16`〜`157.75.0.0/16` の 5 範囲。worklog、cis.jreast-esio.com と同じ) 以外からのアクセスを AWS WAF などで拒否する設定を、本番 (無名環境) と dev に追加。
+- dev で画像生成と動画生成がエラーになったため、本番と dev の両方で非表示に設定。画像は対応モデルがすべて旧世代 (Legacy) で、直近 30 日に利用のないアカウントからは呼び出せない。動画 (`luma.ray-v2:0`) はアカウント全体で同時に 1 本しか生成できない。
 
 残課題:
 
-- 未デプロイ。dev で動作を確認してから本番に反映する。
+- dev は IP 制限まで反映済み。画像生成・動画生成の非表示は未反映。本番は未デプロイ。
 - 本番には社外の IP からの利用があるため、IP 制限の反映前に利用者を確認する。
 - `parameter.ts` に無名環境 (`''`) を定義しているため、`packages/cdk/test/parameter-migration.test.ts` の 1 件が失敗する。
 - `parameter.ts` の日本語と RAG 画面の固定文字列に lint の警告が残っている。

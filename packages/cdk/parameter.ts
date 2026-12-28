@@ -24,6 +24,11 @@ const COMPANY_CIDRS = [
   '157.75.0.0/16',
 ];
 
+// Image generation: every supported model is Legacy on Amazon Bedrock and
+// refuses accounts that have not used it in the last 30 days.
+// Video generation: Luma Ray V2 runs only one job at a time per account.
+const HIDDEN_USE_CASES = { image: true, video: true };
+
 const envs: Record<string, Partial<StackInput>> = {
   // If you want to define an anonymous environment, uncomment the following and the content of cdk.json will be ignored.
   // If you want to define an anonymous environment in parameter.ts, uncomment the following and the content of cdk.json will be ignored.
@@ -44,13 +49,13 @@ const envs: Record<string, Partial<StackInput>> = {
       //'global.anthropic.claude-sonnet-5-5',
       'global.anthropic.claude-haiku-5-5',
       'global.anthropic.claude-opus-5-6',
-      //'global.anthropic.claude-opus-5-5'
-      //'global.anthropic.claude-fable-5-2'
-      //'global.anthropic.claude-fable-5-1'
+      //'global.anthropic.claude-opus-5-5',
+      //'global.anthropic.claude-fable-5-2',
+      //'global.anthropic.claude-fable-5-1',
       'global.openai.gpt-6-luna',
       'global.openai.gpt-6.1-terra',
       'global.openai.gpt-6.2-sol',
-      'global.openai.gpt-6.3-astra',
+      //'global.openai.gpt-6.3-astra',
       'global.xai.grok-4.7',
       'global.zai.glm-5.4',
       'global.moonshotai.kimi-k3.1'
@@ -95,6 +100,7 @@ const envs: Record<string, Partial<StackInput>> = {
     embeddingModelId: 'amazon.titan-embed-text-v2:0',
     allowedSignUpEmailDomains: ['jreast.co.jp'],
     allowedIpV4AddressRanges: COMPANY_CIDRS,
+    hiddenUseCases: HIDDEN_USE_CASES,
     // Parameters for development environment
     // エージェント設定を追加
     inlineAgents: true,
@@ -160,9 +166,9 @@ const envs: Record<string, Partial<StackInput>> = {
       //'global.anthropic.claude-sonnet-5-5',
       'global.anthropic.claude-haiku-5-5',
       'global.anthropic.claude-opus-5-6',
-      //'global.anthropic.claude-opus-5-5'
-      //'global.anthropic.claude-fable-5-2'
-      //'global.anthropic.claude-fable-5-1'
+      //'global.anthropic.claude-opus-5-5',
+      'global.anthropic.claude-fable-5-2',
+      //'global.anthropic.claude-fable-5-1',
       'global.openai.gpt-6-luna',
       'global.openai.gpt-6.1-terra',
       'global.openai.gpt-6.2-sol',
@@ -211,6 +217,7 @@ const envs: Record<string, Partial<StackInput>> = {
     embeddingModelId: 'amazon.titan-embed-text-v2:0',
     allowedSignUpEmailDomains: ['jreast.co.jp'],
     allowedIpV4AddressRanges: COMPANY_CIDRS,
+    hiddenUseCases: HIDDEN_USE_CASES,
     // Parameters for development environment
     // エージェント設定を追加
     inlineAgents: true,
