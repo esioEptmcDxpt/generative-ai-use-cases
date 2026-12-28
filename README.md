@@ -294,3 +294,23 @@ See [CONTRIBUTING](/CONTRIBUTING.md#security-issue-notifications) for more infor
 ## License
 
 This library is licensed under the MIT-0 License. See the LICENSE file.
+
+## カスタム版の目的と作業記録
+
+このリポジトリは [aws-samples/generative-ai-use-cases](https://github.com/aws-samples/generative-ai-use-cases) (GenU) を社内利用向けに独自カスタムしたものです。専門用語を抑えた説明は [README_PLAIN.md](/README_PLAIN.md) を参照してください。
+
+主な独自機能: 音声からスライド作成 ([説明](/docs/ja/SPEECH_TO_SLIDES.md))、議事録用プロンプト、音声ファイルの 2 GB 上限チェック、RAG 画面の案内表示、独自ロゴとタイトル。
+
+### 2026-12-28: 本家 main (`bd96dd21`) を `f/20261221` にマージ
+
+- 15 ファイルの競合を解消。モデル定義は本家に統一し、独自機能は本家の新しい画面構成に移植。
+- 中国語の `research` 翻訳を復元。
+- RAG 画面の推奨モデルを Claude Sonnet 5.6 / Claude Haiku 5.5 に変更。
+- ホーム画面からチャットを開いたときの初期プロンプトを削除。
+- 2 GB 上限チェックと初期プロンプト削除のテストを追加。
+
+残課題:
+
+- `packages/cdk/parameter.ts` の見直し (提供終了日を過ぎた `amazon.nova-sonic-v1:0` と `amazon.nova-canvas-v1:0` を含む)。
+- Claude Sonnet 5.6 は `packages/common/src/application/model.ts` に未定義のため、アプリではまだ選択できない。
+- `parameter.ts` に無名環境 (`''`) を定義しているため、`packages/cdk/test/parameter-migration.test.ts` の 1 件が失敗する。
