@@ -110,11 +110,11 @@ const RagPage: React.FC = () => {
                     <ul className="mt-2 list-disc pl-5">
                       <li>
                         <strong>{t('rag.strong')}：</strong>
-                        <span>Claude Sonnet 4.6</span>
+                        <span>Claude Sonnet 5.6</span>
                       </li>
                       <li>
                         <strong>{t('rag.speed')}：</strong>
-                        <span>Claude Haiku 4.5</span>
+                        <span>Claude Haiku 5.5</span>
                       </li>
                     </ul>
                   </section>

@@ -28,7 +28,6 @@ import useInterUseCases from '../hooks/useInterUseCases';
 
 import {
   AgentPageQueryParams,
-  ChatPageQueryParams,
   GenerateImagePageQueryParams,
   GenerateVideoPageQueryParams,
   GenerateTextPageQueryParams,
@@ -90,11 +89,7 @@ const LandingPage: React.FC = () => {
   const displayTitle = brandingTitle || t('landing.title');
 
   const demoChat = () => {
-    const params: ChatPageQueryParams = {
-      content: t('landing.demo.chat.content'),
-      systemContext: '',
-    };
-    navigate(`/chat?${queryString.stringify(params)}`);
+    navigate('/chat');
   };
 
   const demoRag = () => {
